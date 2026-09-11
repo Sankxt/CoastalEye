@@ -13,6 +13,8 @@ from app.models.social_media import SocialMediaPost
 from app.models.news_article import NewsArticle
 from app.models.audit_log import AuditLog
 from app.models.model_registry import ModelRegistry
+from app.models.hazard_event import HazardEvent
+from app.models.event_source import EventSource
 
 __all__ = [
     "UserRole",
@@ -34,5 +36,7 @@ __all__ = [
     "SocialMediaPost",
     "NewsArticle",
     "AuditLog",
-    "ModelRegistry"
+    "ModelRegistry",
+    "HazardEvent",
+    "EventSource",
 ]
