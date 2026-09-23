@@ -37,3 +37,7 @@ yarn-error.log*
 out/
 dist/
 build/
+
+main_backend/uploads/
+frontend/node_modules/
+frontend/dist/

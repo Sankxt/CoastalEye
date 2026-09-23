@@ -1,0 +1,1060 @@
+/* ============================================================
+   COASTALEYE - CITIZEN DASHBOARD
+   Complete responsive stylesheet
+   File:
+   frontend/src/components/CitizenDashboard.css
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.logo-icon {
+    font-size: 28px;
+}
+html {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    font-family:
+        Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+button {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.citizen-dashboard {
+    min-height: 100vh;
+    width: 100%;
+    background:
+        radial-gradient(circle at 10% 0%,
+            rgba(14, 165, 233, 0.10),
+            transparent 30%),
+        radial-gradient(circle at 90% 10%,
+            rgba(37, 99, 235, 0.08),
+            transparent 28%),
+        #f1f5f9;
+    color: #0f172a;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+
+.citizen-header {
+    width: 100%;
+    min-height: 82px;
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    background:
+        linear-gradient(135deg,
+            #061a35 0%,
+            #0b2a52 48%,
+            #075985 100%);
+    color: #ffffff;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    position: relative;
+    z-index: 10;
+}
+
+.citizen-brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+}
+
+.citizen-brand-icon {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 27px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.citizen-brand h1 {
+    margin: 0;
+    font-size: 25px;
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.citizen-brand span {
+    display: block;
+    margin-top: 4px;
+    color: #bfdbfe;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.citizen-user {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    min-width: 0;
+}
+
+.citizen-user-info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    min-width: 0;
+}
+
+.citizen-user-info strong {
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.citizen-user-info span {
+    margin-top: 3px;
+    color: #93c5fd;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.citizen-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.report-hazard-button,
+.citizen-logout,
+.location-button,
+.refresh-button,
+.no-location-card button,
+.citizen-error button {
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition:
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        background 0.18s ease,
+        opacity 0.18s ease;
+}
+
+.report-hazard-button {
+    padding: 10px 15px;
+    color: #ffffff;
+    background: #dc2626;
+    font-weight: 750;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
+}
+
+.report-hazard-button:hover {
+    background: #b91c1c;
+    transform: translateY(-1px);
+    box-shadow: 0 7px 16px rgba(220, 38, 38, 0.30);
+}
+
+.citizen-logout {
+    padding: 10px 15px;
+    color: #e0f2fe;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    font-weight: 650;
+}
+
+.citizen-logout:hover {
+    background: rgba(255, 255, 255, 0.18);
+    transform: translateY(-1px);
+}
+
+.report-hazard-button:focus-visible,
+.citizen-logout:focus-visible,
+.location-button:focus-visible,
+.refresh-button:focus-visible,
+.no-location-card button:focus-visible,
+.citizen-error button:focus-visible {
+    outline: 3px solid rgba(56, 189, 248, 0.45);
+    outline-offset: 2px;
+}
+
+.report-hazard-button:disabled,
+.citizen-logout:disabled,
+.location-button:disabled,
+.refresh-button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* ============================================================
+   MAIN
+   ============================================================ */
+
+.citizen-main {
+    width: min(1440px, calc(100% - 48px));
+    margin: 0 auto;
+    padding: 28px 0 42px;
+}
+
+/* ============================================================
+   HERO
+   ============================================================ */
+
+.citizen-hero {
+    min-height: 150px;
+    padding: 28px 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    border-radius: 22px;
+    background:
+        linear-gradient(135deg,
+            #ffffff 0%,
+            #f0f9ff 100%);
+    border: 1px solid #dbeafe;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+    overflow: hidden;
+    position: relative;
+}
+
+.citizen-hero::after {
+    content: "";
+    position: absolute;
+    width: 220px;
+    height: 220px;
+    right: -80px;
+    top: -100px;
+    border-radius: 50%;
+    background: rgba(14, 165, 233, 0.08);
+    pointer-events: none;
+}
+
+.citizen-eyebrow {
+    margin-bottom: 7px;
+    color: #0284c7;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+}
+
+.citizen-hero h2 {
+    margin: 0;
+    color: #0f172a;
+    font-size: clamp(27px, 3vw, 38px);
+    line-height: 1.08;
+    font-weight: 850;
+    letter-spacing: -0.035em;
+}
+
+.citizen-hero p {
+    max-width: 650px;
+    margin: 10px 0 0;
+    color: #64748b;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.citizen-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+    font-size: 13px;
+    font-weight: 750;
+    position: relative;
+    z-index: 1;
+}
+
+.status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.12);
+}
+
+/* ============================================================
+   LOCATION
+   ============================================================ */
+
+.citizen-location-card {
+    margin-top: 18px;
+    padding: 19px 21px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 17px;
+    box-shadow: 0 7px 22px rgba(15, 23, 42, 0.055);
+}
+
+.location-icon {
+    width: 47px;
+    height: 47px;
+    flex: 0 0 47px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 22px;
+}
+
+.location-content {
+    min-width: 0;
+    flex: 1;
+}
+
+.location-content h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.location-content p {
+    margin: 4px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.location-content small {
+    display: block;
+    margin-top: 3px;
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.location-success {
+    color: #15803d !important;
+    font-weight: 650;
+}
+
+.location-warning {
+    color: #b45309 !important;
+}
+
+.location-button {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-size: 13px;
+    font-weight: 750;
+}
+
+.location-button:hover:not(:disabled) {
+    background: #dbeafe;
+    transform: translateY(-1px);
+}
+
+/* ============================================================
+   ERRORS
+   ============================================================ */
+
+.citizen-error {
+    margin-top: 18px;
+    padding: 15px 17px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px 13px;
+    border-radius: 14px;
+    background: #fff7ed;
+    color: #9a3412;
+    border: 1px solid #fed7aa;
+}
+
+.citizen-error strong {
+    font-size: 14px;
+}
+
+.citizen-error span {
+    flex: 1 1 220px;
+    font-size: 13px;
+}
+
+.citizen-error button {
+    padding: 8px 12px;
+    background: #ea580c;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.citizen-error button:hover {
+    background: #c2410c;
+}
+
+/* ============================================================
+   SUMMARY CARDS
+   ============================================================ */
+
+.citizen-summary-grid {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.citizen-stat-card {
+    min-height: 94px;
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 7px 22px rgba(15, 23, 42, 0.05);
+}
+
+.stat-icon {
+    width: 47px;
+    height: 47px;
+    flex: 0 0 47px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    background: #f0f9ff;
+    font-size: 21px;
+}
+
+.citizen-stat-card strong {
+    display: block;
+    color: #0f172a;
+    font-size: 24px;
+    line-height: 1;
+    font-weight: 850;
+}
+
+.citizen-stat-card span:not(.stat-icon) {
+    display: block;
+    margin-top: 5px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* ============================================================
+   ALERT SECTION
+   ============================================================ */
+
+.citizen-alert-section {
+    margin-top: 22px;
+    padding: 22px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 19px;
+    box-shadow: 0 8px 25px rgba(15, 23, 42, 0.055);
+}
+
+.section-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 18px;
+}
+
+.section-heading h3 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 20px;
+    font-weight: 820;
+    letter-spacing: -0.02em;
+}
+
+.section-heading p {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.refresh-button {
+    flex: 0 0 auto;
+    padding: 9px 13px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.refresh-button:hover:not(:disabled) {
+    background: #dbeafe;
+    transform: translateY(-1px);
+}
+
+.citizen-loading {
+    min-height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    border-radius: 14px;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    color: #64748b;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ============================================================
+   NO LOCATION
+   ============================================================ */
+
+.no-location-card,
+.safe-card {
+    padding: 35px 22px;
+    text-align: center;
+    border-radius: 16px;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+}
+
+.no-location-card>div {
+    font-size: 31px;
+}
+
+.no-location-card h4,
+.safe-card h4 {
+    margin: 10px 0 6px;
+    color: #0f172a;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.no-location-card p,
+.safe-card p {
+    max-width: 620px;
+    margin: 0 auto;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.no-location-card button {
+    margin-top: 15px;
+    padding: 10px 16px;
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 750;
+}
+
+.no-location-card button:hover {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+}
+
+.safe-icon {
+    width: 50px;
+    height: 50px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #dcfce7;
+    color: #15803d;
+    font-size: 22px;
+    font-weight: 900;
+}
+
+.safe-card>span {
+    display: block;
+    margin-top: 10px;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+/* ============================================================
+   HAZARD ALERT LIST
+   ============================================================ */
+
+.hazard-alert-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,
+            minmax(280px, 1fr));
+    gap: 15px;
+}
+
+.hazard-alert-card {
+    padding: 17px;
+    border: 1px solid #e2e8f0;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 5px 17px rgba(15, 23, 42, 0.045);
+    transition:
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        border-color 0.18s ease;
+}
+
+.hazard-alert-card:hover {
+    transform: translateY(-2px);
+    border-color: #bfdbfe;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.09);
+}
+
+.alert-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.citizen-severity {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: 0.06em;
+}
+
+.citizen-severity-high {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.citizen-severity-medium {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
+.citizen-severity-low {
+    background: #fef9c3;
+    color: #a16207;
+}
+
+.citizen-severity-critical {
+    background: #fce7f3;
+    color: #be185d;
+}
+
+.verified-badge {
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: 0.05em;
+}
+
+.hazard-alert-card h4 {
+    margin: 14px 0 4px;
+    color: #0f172a;
+    font-size: 18px;
+    font-weight: 820;
+}
+
+.alert-title {
+    margin: 0;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.alert-description {
+    margin: 9px 0 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.alert-details {
+    margin-top: 13px;
+    display: grid;
+    gap: 6px;
+    color: #475569;
+    font-size: 11px;
+}
+
+.alert-footer {
+    margin-top: 13px;
+    padding-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: #94a3b8;
+    border-top: 1px solid #f1f5f9;
+    font-size: 10px;
+}
+
+/* ============================================================
+   REPORT HISTORY
+   ============================================================ */
+
+.citizen-alert-section[style*="margin-top"] {
+    margin-top: 22px !important;
+}
+
+.citizen-alert-section article {
+    min-width: 0;
+}
+
+.citizen-alert-section article img {
+    max-width: 100%;
+}
+
+.citizen-alert-section article video {
+    max-width: 100%;
+}
+
+.citizen-alert-section article a {
+    color: inherit;
+}
+
+.citizen-alert-section article a:hover {
+    opacity: 0.92;
+}
+
+/* ============================================================
+   SAFETY NOTICE
+   ============================================================ */
+
+.citizen-safety-info {
+    margin-top: 22px;
+    padding: 20px 22px;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    border-radius: 17px;
+    background:
+        linear-gradient(135deg,
+            #eff6ff,
+            #f0f9ff);
+    border: 1px solid #bfdbfe;
+}
+
+.safety-info-icon {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: #dbeafe;
+    font-size: 21px;
+}
+
+.citizen-safety-info h3 {
+    margin: 1px 0 5px;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.citizen-safety-info p {
+    margin: 0;
+    color: #475569;
+    font-size: 12px;
+    line-height: 1.65;
+}
+
+/* ============================================================
+   FOOTER
+   ============================================================ */
+
+.citizen-footer {
+    width: 100%;
+    padding: 22px 24px 28px;
+    text-align: center;
+    color: #64748b;
+    font-size: 11px;
+    border-top: 1px solid #e2e8f0;
+}
+
+/* ============================================================
+   LEAFLET FIXES
+   ============================================================ */
+
+.citizen-dashboard .leaflet-container {
+    font-family:
+        Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
+    z-index: 1;
+}
+
+.citizen-dashboard .leaflet-control-zoom {
+    border: none !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16) !important;
+}
+
+.citizen-dashboard .leaflet-control-zoom a {
+    color: #0f172a !important;
+    font-weight: 700;
+}
+
+.citizen-dashboard .leaflet-popup-content-wrapper {
+    border-radius: 12px;
+}
+
+.citizen-dashboard .leaflet-popup-content {
+    margin: 13px 14px;
+    line-height: 1.45;
+}
+
+.citizen-dashboard .leaflet-popup-tip {
+    box-shadow: none;
+}
+
+/* ============================================================
+   RESPONSIVE - TABLET
+   ============================================================ */
+
+@media (max-width: 900px) {
+    .citizen-header {
+        padding: 14px 20px;
+    }
+
+    .citizen-main {
+        width: min(100% - 32px, 1440px);
+        padding-top: 20px;
+    }
+
+    .citizen-hero {
+        padding: 24px;
+    }
+
+    .citizen-summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .citizen-user-info {
+        display: none;
+    }
+
+    .citizen-user {
+        gap: 9px;
+    }
+
+    .citizen-alert-section {
+        padding: 18px;
+    }
+}
+
+/* ============================================================
+   RESPONSIVE - MOBILE
+   ============================================================ */
+
+@media (max-width: 640px) {
+    .citizen-header {
+        min-height: auto;
+        padding: 13px 14px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 13px;
+    }
+
+    .citizen-brand {
+        justify-content: flex-start;
+    }
+
+    .citizen-brand-icon {
+        width: 42px;
+        height: 42px;
+        flex-basis: 42px;
+        font-size: 23px;
+    }
+
+    .citizen-brand h1 {
+        font-size: 21px;
+    }
+
+    .citizen-brand span {
+        font-size: 10px;
+    }
+
+    .citizen-user {
+        width: 100%;
+        justify-content: stretch;
+    }
+
+    .citizen-header-actions {
+        width: 100%;
+    }
+
+    .report-hazard-button,
+    .citizen-logout {
+        flex: 1;
+        min-height: 40px;
+        padding: 9px 10px;
+        font-size: 12px;
+    }
+
+    .citizen-main {
+        width: calc(100% - 20px);
+        padding: 12px 0 28px;
+    }
+
+    .citizen-hero {
+        min-height: auto;
+        padding: 20px;
+        flex-direction: column;
+        align-items: flex-start;
+        border-radius: 17px;
+    }
+
+    .citizen-hero h2 {
+        font-size: 27px;
+    }
+
+    .citizen-hero p {
+        font-size: 13px;
+    }
+
+    .citizen-status {
+        font-size: 11px;
+    }
+
+    .citizen-location-card {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        padding: 16px;
+    }
+
+    .location-content {
+        flex-basis: calc(100% - 65px);
+    }
+
+    .location-button {
+        width: 100%;
+        margin-top: 3px;
+    }
+
+    .section-heading {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .section-heading h3 {
+        font-size: 18px;
+    }
+
+    .refresh-button {
+        width: 100%;
+    }
+
+    .citizen-alert-section {
+        padding: 15px;
+        border-radius: 16px;
+    }
+
+    .hazard-alert-list {
+        grid-template-columns: 1fr;
+    }
+
+    .citizen-safety-info {
+        padding: 16px;
+    }
+
+    .citizen-safety-info p {
+        font-size: 11px;
+    }
+}
+
+/* ============================================================
+   SMALL MOBILE
+   ============================================================ */
+
+@media (max-width: 400px) {
+    .citizen-main {
+        width: calc(100% - 14px);
+    }
+
+    .citizen-brand h1 {
+        font-size: 19px;
+    }
+
+    .citizen-brand span {
+        font-size: 9px;
+    }
+
+    .citizen-hero h2 {
+        font-size: 24px;
+    }
+
+    .citizen-location-card {
+        gap: 10px;
+    }
+
+    .location-icon {
+        width: 40px;
+        height: 40px;
+        flex-basis: 40px;
+    }
+
+    .location-content {
+        flex-basis: calc(100% - 50px);
+    }
+
+    .citizen-stat-card {
+        padding: 14px;
+    }
+}
