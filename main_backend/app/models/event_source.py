@@ -1,7 +1,9 @@
-from typing import Optional
-from datetime import datetime
 
-from sqlmodel import SQLModel, Field
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import UniqueConstraint
+from sqlmodel import Field, SQLModel
 
 from app.utils.time import utc_now
 
@@ -9,21 +11,39 @@ from app.utils.time import utc_now
 class EventSource(SQLModel, table=True):
     __tablename__ = "event_sources"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id",
+            "source_type",
+            "source_id",
+            name="uq_event_source_identity",
+        ),
+    )
 
-    # Hazard event this source supports
-    event_id: int = Field(foreign_key="hazard_events.id", index=True)
+    id: Optional[int] = Field(
+        default=None,
+        primary_key=True,
+    )
 
-    # Type of evidence
+    # Hazard event supported by this evidence source.
+    event_id: int = Field(
+        foreign_key="hazard_events.id",
+        index=True,
+    )
+
+    # Evidence category, e.g. HAZARD_REPORT or SOCIAL_MEDIA.
     source_type: str = Field(index=True)
 
-    # ID of the original evidence
+    # ID of the original report or social-media post.
     source_id: int = Field(index=True)
 
-    # Evidence contribution
+    # Evidence contribution score, normalized to 0.0–1.0.
     confidence_score: float = Field(default=0.0)
 
-    # Optional description of why this source supports the event
-    evidence_note: Optional[str] = None
+    # Explanation of why the evidence is relevant.
+    evidence_note: Optional[str] = Field(default=None)
 
-    created_at: datetime = Field(default_factory=utc_now, index=True)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        index=True,
+    )

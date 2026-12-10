@@ -1,4 +1,5 @@
 import os
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
 from functools import lru_cache
@@ -17,6 +18,7 @@ class Settings(BaseSettings):
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://localhost:5173",
+        "http://127.0.0.1:5173",
     ]
 
     # Database (PostgreSQL + PostGIS)
@@ -28,9 +30,10 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Security / JWT
-    SECRET_KEY: str = "super_secret_key_change_me_in_production"
+    SECRET_KEY: str = Field(min_length=32)
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    COASTAL_ALERT_RADIUS_KM: float = Field(default=25.0, gt=0, le=25)
 
     # API Keys
     OPEN_METEO_URL: str = "https://api.open-meteo.com/v1"

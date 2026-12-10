@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import Login from "./components/Login";
+import Register from "./components/Register";
 import CitizenDashboard from "./components/CitizenDashboard";
 
 import {
+  API_BASE_URL,
   getAccessToken,
-  getStoredUser,
-  logout,
   getHazardEvents,
   getHazardEventDetail,
   reviewHazardEvent,
@@ -21,20 +22,13 @@ import type {
 } from "./types/hazardEvent";
 
 import "./App.css";
-
-interface CurrentUser {
-  user_id: number;
-  email: string;
-  role: string;
-}
+import { useAuth } from "./auth/AuthContext";
 
 type ActiveTab =
   | "dashboard"
   | "hazards"
   | "evidence"
   | "verified";
-
-const API_BASE_URL = "http://localhost:8000";
 
 function getMediaUrl(mediaUrl: string): string {
   if (
@@ -52,45 +46,15 @@ function getMediaUrl(mediaUrl: string): string {
 }
 
 function App() {
-  /*
-   * ============================================================
-   * AUTHENTICATION
-   * ============================================================
-   */
-
-  /*
-   * Restore the frontend session from localStorage.
-   *
-   * A valid frontend session requires BOTH:
-   * 1. A JWT access token
-   * 2. Stored user information
-   *
-   * The JWT is still the real backend authentication
-   * mechanism. The stored user is only used by React to
-   * restore the correct dashboard and role after refresh.
-   */
-  const initialAccessToken = getAccessToken();
-  const initialStoredUser = getStoredUser();
-
-  const [loggedIn, setLoggedIn] = useState(
-    Boolean(
-      initialAccessToken &&
-      initialStoredUser
-    )
-  );
-
-  const [currentUser, setCurrentUser] =
-    useState<CurrentUser | null>(() => {
-      if (!initialStoredUser) {
-        return null;
-      }
-
-      return {
-        user_id: initialStoredUser.user_id,
-        email: initialStoredUser.email,
-        role: initialStoredUser.role,
-      };
-    });
+  const navigate = useNavigate();
+  const location = useLocation();
+  const {
+    user: currentUser,
+    isAuthenticated: loggedIn,
+    isLoading: authRestoring,
+    sessionExpired,
+    logout,
+  } = useAuth();
 
   /*
    * ============================================================
@@ -120,6 +84,9 @@ function App() {
     useState<string | null>(null);
 
   const [notes, setNotes] =
+    useState("");
+
+  const [eventSearch, setEventSearch] =
     useState("");
 
   /*
@@ -239,31 +206,54 @@ function App() {
    */
 
   const displayedEvents = useMemo(() => {
+    let tabEvents: HazardEvent[];
+
     switch (activeTab) {
       case "verified":
-        return events.filter(
+        tabEvents = events.filter(
           (event) =>
             event.status === "VERIFIED"
         );
+        break;
 
       case "evidence":
-        return events.filter(
+        tabEvents = events.filter(
           (event) =>
             event.source_count > 0
         );
+        break;
 
       case "hazards":
-        return events;
+        tabEvents = events;
+        break;
 
       case "dashboard":
       default:
-        return events.filter(
+        tabEvents = events.filter(
           (event) =>
             event.status === "DETECTED" ||
             event.status === "UNDER_REVIEW"
         );
     }
-  }, [events, activeTab]);
+
+    const query = eventSearch.trim().toLowerCase();
+    if (!query) {
+      return tabEvents;
+    }
+
+    return tabEvents.filter((event) =>
+      [
+        event.title,
+        event.location_name ?? "",
+        event.hazard_type,
+        event.severity,
+        event.status,
+        String(event.id),
+        `${event.latitude}, ${event.longitude}`,
+      ]
+        .some((value) => value.toLowerCase().includes(query))
+    );
+  }, [events, activeTab, eventSearch]);
 
   /*
    * ============================================================
@@ -489,15 +479,13 @@ function App() {
   function handleLogout() {
     logout();
 
-    setCurrentUser(null);
-    setLoggedIn(false);
-
     setEvents([]);
     setSelectedEvent(null);
     setError(null);
     setSuccessMessage(null);
 
     setActiveTab("dashboard");
+    navigate("/login");
   }
 
   /*
@@ -506,14 +494,53 @@ function App() {
    * ============================================================
    */
 
+  if (authRestoring) {
+    return (
+      <div className="login-page">
+        <div className="login-card">
+          <div className="login-logo">C</div>
+          <h1>CoastalEye</h1>
+          <p className="login-subtitle">Restoring secure session...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!loggedIn) {
     return (
-      <Login
-        onLogin={(user) => {
-          setCurrentUser(user);
-          setLoggedIn(true);
-        }}
-      />
+      <Routes>
+        <Route
+          path="/register"
+          element={
+            <Register
+              sessionExpired={sessionExpired}
+              onRegister={(user) => {
+                navigate(
+                  user.role === "CITIZEN"
+                    ? "/citizen"
+                    : "/moderator",
+                );
+              }}
+            />
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <Login
+              sessionExpired={sessionExpired}
+              onLogin={(user) => {
+                navigate(
+                  user.role === "CITIZEN"
+                    ? "/citizen"
+                    : "/moderator",
+                );
+              }}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
     );
   }
 
@@ -532,19 +559,26 @@ function App() {
    */
 
   if (!currentUser) {
-    /*
-     * This can only happen when the frontend has no stored
-     * user information. loggedIn will normally already be
-     * false in this situation, so Login is the safe fallback.
-     */
+    return <Navigate to="/login" replace />;
+  }
+
+  if (
+    location.pathname === "/login" ||
+    location.pathname === "/register"
+  ) {
     return (
-      <Login
-        onLogin={(user) => {
-          setCurrentUser(user);
-          setLoggedIn(true);
-        }}
+      <Navigate
+        to={currentUser.role === "CITIZEN" ? "/citizen" : "/moderator"}
+        replace
       />
     );
+  }
+
+  if (
+    location.pathname === "/citizen" &&
+    currentUser.role !== "CITIZEN"
+  ) {
+    return <Navigate to="/moderator" replace />;
   }
 
   const moderatorRoles = [
@@ -557,6 +591,24 @@ function App() {
     moderatorRoles.includes(
       currentUser.role
     );
+
+  if (
+    location.pathname === "/moderator" &&
+    currentUser.role === "CITIZEN"
+  ) {
+    return (
+      <div className="access-denied">
+        <div className="access-denied-card">
+          <div className="access-denied-icon">🔒</div>
+          <h2>Access Denied</h2>
+          <p>The moderator dashboard is available only to moderators and administrators.</p>
+          <button className="logout-button" onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (currentUser.role === "CITIZEN") {
     return (
@@ -994,15 +1046,38 @@ function App() {
 
               </div>
 
-              <button
-                className="refresh-button"
-                onClick={loadEvents}
-                disabled={loading}
-              >
-                {loading
-                  ? "↻ Loading..."
-                  : "↻ Refresh"}
-              </button>
+              <div className="panel-controls">
+                <label className="event-search">
+                  <span aria-hidden="true">⌕</span>
+                  <input
+                    type="search"
+                    value={eventSearch}
+                    onChange={(event) =>
+                      setEventSearch(event.target.value)
+                    }
+                    placeholder="Search events"
+                    aria-label="Search hazard events"
+                  />
+                  {eventSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setEventSearch("")}
+                      aria-label="Clear event search"
+                    >
+                      ×
+                    </button>
+                  )}
+                </label>
+                <button
+                  className="refresh-button"
+                  onClick={loadEvents}
+                  disabled={loading}
+                >
+                  {loading
+                    ? "↻ Loading..."
+                    : "↻ Refresh"}
+                </button>
+              </div>
 
             </div>
 
@@ -1058,7 +1133,9 @@ function App() {
 
                 <p>
 
-                  {activeTab === "verified"
+                  {eventSearch.trim()
+                    ? `No events match “${eventSearch.trim()}”. Try another search.`
+                    : activeTab === "verified"
                     ? "No hazard events have been verified yet."
                     : activeTab === "evidence"
                       ? "No evidence sources have been collected yet."
@@ -1448,9 +1525,10 @@ function App() {
                   </div>
 
                   <p>
-                    Confidence reflects the strongest
-                    available evidence and corroboration
-                    from independent sources.
+                    This backend evidence-support score
+                    summarizes source confidence and
+                    source-type diversity. It is not
+                    proof that a hazard is genuine.
                   </p>
 
                 </div>
@@ -1510,6 +1588,266 @@ function App() {
                       "No description available."}
 
                   </p>
+
+                </div>
+
+                {/* ==========================================
+                    EVIDENCE ANALYSIS
+                    ========================================== */}
+
+                <div className="detail-section">
+
+                  <div className="section-title-row">
+
+                    <div>
+
+                      <h3>
+                        Evidence Analysis
+                      </h3>
+
+                      <p className="section-subtitle">
+                        How the event confidence was calculated
+                      </p>
+
+                    </div>
+
+                    <span>
+                      {selectedEvent.sources.length} sources
+                    </span>
+
+                  </div>
+
+                  {selectedEvent.sources.length === 0 ? (
+
+                    <p className="muted">
+                      No evidence is available for analysis.
+                    </p>
+
+                  ) : (
+
+                    (() => {
+                      const sources =
+                        selectedEvent.sources;
+
+                      const strongestConfidence =
+                        Math.max(
+                          ...sources.map(
+                            (source) =>
+                              source.confidence_score
+                          )
+                        );
+
+                      const sourceTypes = new Set(
+                        sources.map(
+                          (source) =>
+                            source.source_type
+                        )
+                      );
+
+                      const diversityBonus =
+                        Math.min(
+                          0.10,
+                          Math.max(
+                            0,
+                            sourceTypes.size - 1
+                          ) * 0.05
+                        );
+
+                      const hazardReports =
+                        sources.filter(
+                          (source) =>
+                            source.source_type ===
+                            "HAZARD_REPORT"
+                        ).length;
+
+                      const socialMedia =
+                        sources.filter(
+                          (source) =>
+                            source.source_type ===
+                            "SOCIAL_MEDIA"
+                        ).length;
+
+                      return (
+                        <div className="evidence-analysis">
+
+                          <div className="analysis-grid">
+
+                            <div className="analysis-card">
+
+                              <span>
+                                Total Sources
+                              </span>
+
+                              <strong>
+                                {sources.length}
+                              </strong>
+
+                              <small>
+                                Correlated evidence
+                              </small>
+
+                            </div>
+
+                            <div className="analysis-card">
+
+                              <span>
+                                Hazard Reports
+                              </span>
+
+                              <strong>
+                                {hazardReports}
+                              </strong>
+
+                              <small>
+                                Citizen evidence
+                              </small>
+
+                            </div>
+
+                            <div className="analysis-card">
+
+                              <span>
+                                Social Media
+                              </span>
+
+                              <strong>
+                                {socialMedia}
+                              </strong>
+
+                              <small>
+                                Public signals
+                              </small>
+
+                            </div>
+
+                            <div className="analysis-card">
+
+                              <span>
+                                Source Types
+                              </span>
+
+                              <strong>
+                                {sourceTypes.size}
+                              </strong>
+
+                              <small>
+                                Independent categories
+                              </small>
+
+                            </div>
+
+                          </div>
+
+                          <div className="confidence-breakdown">
+
+                            <div className="breakdown-row">
+
+                              <div>
+
+                                <span>
+                                  Strongest evidence score
+                                </span>
+
+                                <small>
+                                  Highest evidence confidence
+                                </small>
+
+                              </div>
+
+                              <strong>
+                                {Math.round(
+                                  strongestConfidence *
+                                  100
+                                )}
+                                %
+                              </strong>
+
+                            </div>
+
+                            <div className="breakdown-row">
+
+                              <div>
+
+                                <span>
+                                  Source diversity bonus
+                                </span>
+
+                                <small>
+                                  5% per additional source type,
+                                  capped at 10%
+                                </small>
+
+                              </div>
+
+                              <strong>
+                                +{Math.round(
+                                  diversityBonus *
+                                  100
+                                )}
+                                %
+                              </strong>
+
+                            </div>
+
+                            <div className="breakdown-row total">
+
+                              <div>
+
+                                <span>
+                                  Backend evidence-support score
+                                </span>
+
+                                <small>
+                                  Not proof that a hazard is genuine
+                                </small>
+
+                              </div>
+
+                              <strong
+                                className={getConfidenceClass(
+                                  selectedEvent.confidence_score
+                                )}
+                              >
+                                {Math.round(
+                                  selectedEvent.confidence_score *
+                                  100
+                                )}
+                                %
+                              </strong>
+
+                            </div>
+
+                          </div>
+
+                          <div className="evidence-explanation">
+
+                            <div className="explanation-icon">
+                              ✓
+                            </div>
+
+                            <div>
+
+                              <strong>
+                                Why this confidence?
+                              </strong>
+
+                              <p>
+                                This score summarizes evidence
+                                support. Review evidence quality
+                                directly; AI confidence and
+                                source count do not confirm a
+                                hazard on their own.
+                              </p>
+
+                            </div>
+
+                          </div>
+
+                        </div>
+                      );
+                    })()
+
+                  )}
 
                 </div>
 
@@ -1740,306 +2078,6 @@ function App() {
                     )}
 
                   </div>
-
-                </div>
-
-                {/* ==========================================
-                    EVIDENCE ANALYSIS
-                    ========================================== */}
-
-                <div className="detail-section">
-
-                  <div className="section-title-row">
-
-                    <div>
-
-                      <h3>
-                        Evidence Analysis
-                      </h3>
-
-                      <p className="section-subtitle">
-                        How the event confidence was calculated
-                      </p>
-
-                    </div>
-
-                    <span>
-                      {selectedEvent.sources.length} sources
-                    </span>
-
-                  </div>
-
-                  {selectedEvent.sources.length === 0 ? (
-
-                    <p className="muted">
-                      No evidence is available for analysis.
-                    </p>
-
-                  ) : (
-
-                    (() => {
-                      const sources =
-                        selectedEvent.sources;
-
-                      const strongestConfidence =
-                        Math.max(
-                          ...sources.map(
-                            (source) =>
-                              source.confidence_score
-                          )
-                        );
-
-                      const corroborationBonus =
-                        Math.min(
-                          0.20,
-                          Math.max(
-                            0,
-                            sources.length - 1
-                          ) * 0.10
-                        );
-
-                      const sourceTypes = new Set(
-                        sources.map(
-                          (source) =>
-                            source.source_type
-                        )
-                      );
-
-                      const diversityBonus =
-                        Math.min(
-                          0.10,
-                          Math.max(
-                            0,
-                            sourceTypes.size - 1
-                          ) * 0.05
-                        );
-
-                      const calculatedConfidence =
-                        Math.min(
-                          1,
-                          strongestConfidence +
-                          corroborationBonus +
-                          diversityBonus
-                        );
-
-                      const hazardReports =
-                        sources.filter(
-                          (source) =>
-                            source.source_type ===
-                            "HAZARD_REPORT"
-                        ).length;
-
-                      const socialMedia =
-                        sources.filter(
-                          (source) =>
-                            source.source_type ===
-                            "SOCIAL_MEDIA"
-                        ).length;
-
-                      return (
-                        <div className="evidence-analysis">
-
-                          <div className="analysis-grid">
-
-                            <div className="analysis-card">
-
-                              <span>
-                                Total Sources
-                              </span>
-
-                              <strong>
-                                {sources.length}
-                              </strong>
-
-                              <small>
-                                Correlated evidence
-                              </small>
-
-                            </div>
-
-                            <div className="analysis-card">
-
-                              <span>
-                                Hazard Reports
-                              </span>
-
-                              <strong>
-                                {hazardReports}
-                              </strong>
-
-                              <small>
-                                Citizen evidence
-                              </small>
-
-                            </div>
-
-                            <div className="analysis-card">
-
-                              <span>
-                                Social Media
-                              </span>
-
-                              <strong>
-                                {socialMedia}
-                              </strong>
-
-                              <small>
-                                Public signals
-                              </small>
-
-                            </div>
-
-                            <div className="analysis-card">
-
-                              <span>
-                                Source Types
-                              </span>
-
-                              <strong>
-                                {sourceTypes.size}
-                              </strong>
-
-                              <small>
-                                Independent categories
-                              </small>
-
-                            </div>
-
-                          </div>
-
-                          <div className="confidence-breakdown">
-
-                            <div className="breakdown-row">
-
-                              <div>
-
-                                <span>
-                                  Strongest source
-                                </span>
-
-                                <small>
-                                  Highest evidence confidence
-                                </small>
-
-                              </div>
-
-                              <strong>
-                                {Math.round(
-                                  strongestConfidence *
-                                  100
-                                )}
-                                %
-                              </strong>
-
-                            </div>
-
-                            <div className="breakdown-row">
-
-                              <div>
-
-                                <span>
-                                  Corroboration bonus
-                                </span>
-
-                                <small>
-                                  Additional supporting sources
-                                </small>
-
-                              </div>
-
-                              <strong>
-                                +{Math.round(
-                                  corroborationBonus *
-                                  100
-                                )}
-                                %
-                              </strong>
-
-                            </div>
-
-                            <div className="breakdown-row">
-
-                              <div>
-
-                                <span>
-                                  Source diversity bonus
-                                </span>
-
-                                <small>
-                                  Multiple independent source types
-                                </small>
-
-                              </div>
-
-                              <strong>
-                                +{Math.round(
-                                  diversityBonus *
-                                  100
-                                )}
-                                %
-                              </strong>
-
-                            </div>
-
-                            <div className="breakdown-row total">
-
-                              <div>
-
-                                <span>
-                                  Calculated confidence
-                                </span>
-
-                                <small>
-                                  Final correlated event confidence
-                                </small>
-
-                              </div>
-
-                              <strong
-                                className={getConfidenceClass(
-                                  calculatedConfidence
-                                )}
-                              >
-                                {Math.round(
-                                  calculatedConfidence *
-                                  100
-                                )}
-                                %
-                              </strong>
-
-                            </div>
-
-                          </div>
-
-                          <div className="evidence-explanation">
-
-                            <div className="explanation-icon">
-                              ✓
-                            </div>
-
-                            <div>
-
-                              <strong>
-                                Why this confidence?
-                              </strong>
-
-                              <p>
-                                Confidence is based on the
-                                strongest available source,
-                                additional corroborating
-                                sources, and diversity of
-                                independent source types.
-                              </p>
-
-                            </div>
-
-                          </div>
-
-                        </div>
-                      );
-                    })()
-
-                  )}
 
                 </div>
 

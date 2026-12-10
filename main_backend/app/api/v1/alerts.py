@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
@@ -22,18 +22,28 @@ async def broadcast_emergency_alert(
 
 @router.get("/active", response_model=List[AlertRead])
 async def list_active_alerts(
+    current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session)
 ):
-    """Retrieve all currently active emergency alerts."""
+    """Retrieve active alerts eligible for the authenticated user's location."""
+    if current_user.id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user ID is unavailable",
+        )
     service = AlertService(session)
-    return await service.get_active_alerts()
+    return await service.get_active_alerts_for_user(current_user.id)
 
 @router.get("/nearby", response_model=List[AlertRead])
 async def get_nearby_alerts(
-    latitude: float = Query(..., ge=-90.0, le=90.0),
-    longitude: float = Query(..., ge=-180.0, le=180.0),
+    current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session)
 ):
-    """Get active alerts affecting specified coordinates."""
+    """Get active alerts near the authenticated user's saved location."""
+    if current_user.id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user ID is unavailable",
+        )
     service = AlertService(session)
-    return await service.get_alerts_near(latitude, longitude)
+    return await service.get_active_alerts_for_user(current_user.id)

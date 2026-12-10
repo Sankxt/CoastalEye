@@ -35,6 +35,8 @@ def create_access_token(
     
     to_encode = {
         "exp": expire,
+        "iat": datetime.now(timezone.utc),
+        "iat": datetime.now(timezone.utc),
         "sub": str(subject),
         "role": role,
         "type": "access"

@@ -1,4 +1,5 @@
-from datetime import datetime, timezone, timedelta
+
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,225 +7,196 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.social_repository import SocialRepository
 from app.models.social_media import SocialMediaPost
 from app.models.role import HazardType
-
 from app.schemas.social_media import SocialMediaIngest
 
 from app.ai.nlp_news_social.ner_location_extractor import (
     extract_coastal_location,
 )
-
 from app.ai.nlp_news_social.hazard_classifier import (
     classify_hazard_text,
 )
-
 from app.ai.nlp_news_social.urgency_scorer import (
     score_urgency_and_severity,
 )
 
 from app.utils.time import utc_now
-
-from app.services.correlation_service import (
-    CorrelationService,
-)
+from app.services.correlation_service import CorrelationService
 
 
 # ============================================================
-# SOCIAL MEDIA FRESHNESS CONFIGURATION
+# CONFIGURATION
 # ============================================================
 
-# Only posts from the most recent 48 hours are allowed
-# to create/update active HazardEvents.
-#
-# Older posts are still stored in social_media_posts so they
-# can be used later for historical analytics.
 SOCIAL_POST_MAX_AGE_HOURS = 48
+MAX_FUTURE_SKEW_MINUTES = 5
 
 
 class SocialMediaService:
+    """Ingest, classify, store, and correlate social media posts."""
 
-    def __init__(
-        self,
-        session: AsyncSession,
-    ):
+    def __init__(self, session: AsyncSession):
         self.session = session
-
         self.social_repo = SocialRepository(session)
+
+    # ========================================================
+    # TIMESTAMP HELPERS
+    # ========================================================
+
+    @staticmethod
+    def _as_naive_utc(value: datetime) -> datetime:
+        """
+        Normalize a datetime to naive UTC.
+
+        Naive timestamps are treated as UTC because the database
+        stores post_timestamp without timezone information.
+        """
+        if value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(
+                tzinfo=None
+            )
+
+        return value
+
+    @classmethod
+    def _is_recent(
+        cls,
+        timestamp: datetime,
+        now: datetime,
+    ) -> bool:
+        """Check whether a post falls within the accepted time window."""
+        timestamp = cls._as_naive_utc(timestamp)
+        now = cls._as_naive_utc(now)
+
+        oldest_allowed = now - timedelta(
+            hours=SOCIAL_POST_MAX_AGE_HOURS
+        )
+        newest_allowed = now + timedelta(
+            minutes=MAX_FUTURE_SKEW_MINUTES
+        )
+
+        return oldest_allowed <= timestamp <= newest_allowed
+
+    # ========================================================
+    # INGEST SOCIAL MEDIA POST
+    # ========================================================
 
     async def ingest_post(
         self,
         post_in: SocialMediaIngest,
     ) -> SocialMediaPost:
+        """
+        Process a social media post.
 
-        # ========================================================
-        # DUPLICATE CHECK
-        # ========================================================
+        Pipeline:
+            1. Duplicate check
+            2. Timestamp normalization
+            3. Hazard classification
+            4. Location extraction
+            5. Urgency and severity scoring
+            6. Database persistence
+            7. Recent-post hazard correlation
+        """
 
-        existing_post = await self.social_repo.get_post_by_platform_and_id(
-            platform=post_in.platform,
-            post_id=post_in.post_id,
+        # 1. Check for an existing post.
+        existing_post = (
+            await self.social_repo.get_post_by_platform_and_id(
+                platform=post_in.platform,
+                post_id=post_in.post_id,
+            )
         )
 
-        if existing_post:
-
-            # The post already exists in the database.
-            #
-            # Do NOT create another SocialMediaPost.
-            # Do NOT create another EventSource.
-            # Do NOT increase event confidence.
-
+        if existing_post is not None:
             return existing_post
 
-        # ========================================================
-        # NORMALIZE POST TIMESTAMP
-        # ========================================================
-        #
-        # PostgreSQL currently stores post_timestamp as:
-        #
-        # TIMESTAMP WITHOUT TIME ZONE
-        #
-        # Bluesky may provide timestamps such as:
-        #
-        # 2026-09-22T10:30:00Z
-        #
-        # Convert timezone-aware timestamps to UTC and remove
-        # timezone information before storing them.
-        # ========================================================
-
+        # 2. Normalize the post timestamp.
         post_timestamp = (
             post_in.post_timestamp
-            or utc_now()
+            if post_in.post_timestamp is not None
+            else utc_now()
         )
 
-        if post_timestamp.tzinfo is not None:
-            post_timestamp = (
-                post_timestamp
-                .astimezone(timezone.utc)
-                .replace(tzinfo=None)
-            )
+        post_timestamp = self._as_naive_utc(post_timestamp)
+        current_time = self._as_naive_utc(utc_now())
 
-        # ========================================================
-        # CURRENT UTC TIME
-        # ========================================================
-
-        current_time = utc_now()
-
-        # utc_now() should normally return a naive UTC datetime.
-        # Make sure both timestamps use the same format.
-        if current_time.tzinfo is not None:
-            current_time = (
-                current_time
-                .astimezone(timezone.utc)
-                .replace(tzinfo=None)
-            )
-
-        # ========================================================
-        # CHECK POST AGE
-        # ========================================================
-
-        post_age = current_time - post_timestamp
-
-        max_post_age = timedelta(
-            hours=SOCIAL_POST_MAX_AGE_HOURS
+        recent = self._is_recent(
+            post_timestamp,
+            current_time,
         )
 
-        is_recent_post = (
-            timedelta(0) <= post_age <= max_post_age
+        # 3. Classify the hazard.
+        hazard_type = classify_hazard_text(post_in.content)
+
+        # 4. Extract location information.
+        location_name, latitude, longitude = (
+            extract_coastal_location(post_in.content)
         )
 
-        # ========================================================
-        # NLP PROCESSING
-        # ========================================================
-
-        hazard_type = classify_hazard_text(
-            post_in.content
-        )
-
-        loc_name, lat, lon = extract_coastal_location(
-            post_in.content
-        )
-
+        # 5. Calculate urgency and severity.
         urgency, severity, _ = score_urgency_and_severity(
             post_in.content
         )
 
-        # ========================================================
-        # CREATE SOCIAL MEDIA POST
-        # ========================================================
-
+        # 6. Create the database model.
         post = SocialMediaPost(
             platform=post_in.platform,
             post_id=post_in.post_id,
             author=post_in.author,
             content=post_in.content,
             detected_hazard=hazard_type,
-            extracted_location=loc_name,
-            latitude=lat,
-            longitude=lon,
-            sentiment_score=(
-                -0.4 if urgency > 0.5 else 0.0
-            ),
+            extracted_location=location_name,
+            latitude=latitude,
+            longitude=longitude,
+            sentiment_score=-0.4 if urgency > 0.5 else 0.0,
             urgency_score=urgency,
             severity=severity,
             post_timestamp=post_timestamp,
         )
 
-        # ========================================================
-        # SAVE POST
-        # ========================================================
+        # 7. Persist the post, including historical posts.
+        saved_post = await self.social_repo.save_post(post)
 
-        saved_post = await self.social_repo.save_post(
-            post
-        )
-
-        # ========================================================
-        # CORRELATE WITH HAZARD EVENT
-        # ========================================================
-        #
-        # IMPORTANT:
-        #
-        # A social post can be stored even when it is older than
-        # 48 hours.
-        #
-        # However, an old post must NOT create or update an
-        # active HazardEvent.
-        #
-        # This prevents old Bluesky posts such as:
-        #
-        # October 2025 -> collected in September 2026
-        #
-        # from becoming current 2026 hazard events.
-        # ========================================================
-
-        if not is_recent_post:
+        # Historical posts remain available for analytics,
+        # but should not create or update active hazard events.
+        if not recent:
             return saved_post
 
-        # ========================================================
-        # ONLY RECENT POSTS WITH HAZARD + LOCATION
-        # ========================================================
-
+        # 8. Validate the data required for correlation.
         if (
-            saved_post.detected_hazard is not None
-            and saved_post.latitude is not None
-            and saved_post.longitude is not None
+            saved_post.detected_hazard is None
+            or saved_post.latitude is None
+            or saved_post.longitude is None
         ):
+            return saved_post
 
-            correlation_service = CorrelationService(
-                self.session
-            )
+        if not (
+            -90 <= saved_post.latitude <= 90
+            and -180 <= saved_post.longitude <= 180
+        ):
+            return saved_post
 
-            await correlation_service.correlate_social_post(
-                saved_post
-            )
+        # 9. Correlate the post with existing hazard events.
+        correlation_service = CorrelationService(self.session)
+
+        await correlation_service.correlate_social_post(
+            saved_post
+        )
 
         return saved_post
+
+    # ========================================================
+    # GET SOCIAL MEDIA POSTS
+    # ========================================================
 
     async def get_posts(
         self,
         hazard_type: Optional[HazardType] = None,
         limit: int = 50,
     ) -> List[SocialMediaPost]:
+        """Return stored posts, optionally filtered by hazard type."""
+
+        safe_limit = max(1, min(limit, 100))
 
         return await self.social_repo.get_recent_posts(
             hazard_type=hazard_type,
-            limit=limit,
+            limit=safe_limit,
         )

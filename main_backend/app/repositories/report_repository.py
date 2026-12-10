@@ -4,7 +4,7 @@ from sqlmodel import select, desc
 from app.models.hazard_report import HazardReport
 from app.models.report_media import ReportMedia
 from app.models.role import HazardType, ReportStatus, SeverityLevel
-from app.utils.time import utc_now
+from app.utils.time import ensure_utc, utc_now
 from app.utils.geo import haversine_distance_km
 
 class ReportRepository:
@@ -98,7 +98,7 @@ class ReportRepository:
         now = utc_now()
         for r in reports:
             # Check time delta
-            if (now - r.created_at).total_seconds() <= hours * 3600:
+            if (now - ensure_utc(r.created_at)).total_seconds() <= hours * 3600:
                 dist = haversine_distance_km(lat, lon, r.latitude, r.longitude)
                 if dist <= radius_km:
                     filtered.append(r)

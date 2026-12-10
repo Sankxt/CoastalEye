@@ -14,7 +14,8 @@ from app.schemas.social_media import (
     SocialMediaIngest,
 )
 
-from app.models.role import HazardType
+from app.models.role import HazardType, UserRole
+from app.api.deps import require_roles
 
 from app.collectors.bluesky_collector import BlueskyCollector
 
@@ -108,6 +109,11 @@ def is_recent_post(
     "/ingest",
     response_model=SocialMediaPostRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles([
+        UserRole.MODERATOR,
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    ]))],
 )
 async def ingest_social_post(
     post_in: SocialMediaIngest,
@@ -155,6 +161,11 @@ async def list_social_posts(
 @router.get(
     "/bluesky/search",
     response_model=List[SocialMediaPostRead],
+    dependencies=[Depends(require_roles([
+        UserRole.MODERATOR,
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    ]))],
 )
 async def search_bluesky_posts(
     q: str = Query(

@@ -10,5 +10,12 @@ class NotificationService:
     async def get_user_notifications(self, user_id: int) -> List[Notification]:
         return await self.alert_repo.get_user_notifications(user_id)
 
-    async def mark_as_read(self, notification_id: int) -> Optional[Notification]:
-        return await self.alert_repo.mark_notification_read(notification_id)
+    async def mark_as_read(
+        self,
+        notification_id: int,
+        user_id: int,
+    ) -> Optional[Notification]:
+        return await self.alert_repo.mark_user_notification_read(
+            notification_id,
+            user_id,
+        )

@@ -8,13 +8,15 @@ interface LoginProps {
         email: string;
         role: string;
     }) => void;
+    sessionExpired?: boolean;
 }
 
-export default function Login({ onLogin }: LoginProps) {
+export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -49,8 +51,14 @@ export default function Login({ onLogin }: LoginProps) {
                 <h1>CoastalEye</h1>
 
                 <p className="login-subtitle">
-                    Moderator Review Panel
+                    Secure Coastal Hazard Platform
                 </p>
+
+                {sessionExpired && (
+                    <div className="login-session-message">
+                        Your session expired. Please sign in again.
+                    </div>
+                )}
 
                 <form onSubmit={handleSubmit}>
                     <label>Email</label>
@@ -65,13 +73,23 @@ export default function Login({ onLogin }: LoginProps) {
 
                     <label>Password</label>
 
-                    <input
-                        type="password"
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        placeholder="Enter your password"
-                        required
-                    />
+                    <div className="password-field">
+                        <input
+                            type={showPassword ? "text" : "password"}
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                            placeholder="Enter your password"
+                            required
+                        />
+                        <button
+                            type="button"
+                            className="password-toggle"
+                            onClick={() => setShowPassword((visible) => !visible)}
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                        >
+                            {showPassword ? "Hide" : "Show"}
+                        </button>
+                    </div>
 
                     {error && (
                         <div className="login-error">
@@ -86,6 +104,9 @@ export default function Login({ onLogin }: LoginProps) {
                         {loading ? "Signing in..." : "Sign In"}
                     </button>
                 </form>
+                <p className="auth-link">
+                    New citizen? <a href="/register">Create an account</a>
+                </p>
             </div>
         </div>
     );

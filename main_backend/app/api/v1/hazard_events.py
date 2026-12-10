@@ -32,11 +32,31 @@ MODERATOR_ROLES = [
 
 
 @router.get(
+    "/nearby",
+    response_model=List[HazardEventRead],
+)
+async def list_nearby_hazard_events(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """List verified events near the authenticated user's saved location."""
+    if current_user.id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user ID is unavailable",
+        )
+
+    service = HazardEventService(session)
+    return await service.list_nearby_verified_events(current_user.id)
+
+
+@router.get(
     "/",
     response_model=List[HazardEventRead],
 )
 async def list_hazard_events(
     limit: int = 50,
+    current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     """
@@ -51,12 +71,21 @@ async def list_hazard_events(
 
     service = HazardEventService(session)
 
+    if current_user.role not in MODERATOR_ROLES:
+        if current_user.id is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authenticated user ID is unavailable",
+            )
+        return await service.list_nearby_verified_events(current_user.id)
+
     return await service.list_events(limit=limit)
 
 
 @router.get(
     "/{event_id}",
     response_model=HazardEventRead,
+    dependencies=[Depends(require_roles(MODERATOR_ROLES))],
 )
 async def get_hazard_event(
     event_id: int,
@@ -81,6 +110,7 @@ async def get_hazard_event(
 @router.get(
     "/{event_id}/sources",
     response_model=List[EventSourceRead],
+    dependencies=[Depends(require_roles(MODERATOR_ROLES))],
 )
 async def get_hazard_event_sources(
     event_id: int,

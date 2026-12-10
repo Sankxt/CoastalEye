@@ -1,3 +1,4 @@
+
 from typing import List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,11 +16,9 @@ class SocialRepository:
         self,
         post: SocialMediaPost,
     ) -> SocialMediaPost:
-
         self.session.add(post)
 
         await self.session.commit()
-
         await self.session.refresh(post)
 
         return post
@@ -29,7 +28,6 @@ class SocialRepository:
         platform: str,
         post_id: str,
     ) -> Optional[SocialMediaPost]:
-
         statement = select(SocialMediaPost).where(
             SocialMediaPost.platform == platform,
             SocialMediaPost.post_id == post_id,
@@ -44,13 +42,18 @@ class SocialRepository:
         hazard_type: Optional[HazardType] = None,
         limit: int = 50,
     ) -> List[SocialMediaPost]:
+        safe_limit = max(1, limit)
 
-        statement = select(SocialMediaPost).order_by(desc(SocialMediaPost.created_at))
+        statement = select(SocialMediaPost)
 
-        if hazard_type:
-            statement = statement.where(SocialMediaPost.detected_hazard == hazard_type)
+        if hazard_type is not None:
+            statement = statement.where(
+                SocialMediaPost.detected_hazard == hazard_type
+            )
 
-        statement = statement.limit(limit)
+        statement = statement.order_by(
+            desc(SocialMediaPost.created_at)
+        ).limit(safe_limit)
 
         result = await self.session.execute(statement)
 

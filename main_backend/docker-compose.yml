@@ -1,52 +1,63 @@
-version: "3.8"
-
 services:
-
   app:
     build: .
     container_name: coastaleye_api
-
     env_file:
       - .env
-
     ports:
       - "8000:8000"
-
     environment:
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/coastaleye
-      - REDIS_URL=redis://redis:6379/0
-      - SECRET_KEY=super_secret_coastaleye_key_dev
-
+      DATABASE_URL: ${COASTALEYE_DOCKER_DATABASE_URL:?Set COASTALEYE_DOCKER_DATABASE_URL in .env}
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      COASTAL_ALERT_RADIUS_KM: ${COASTAL_ALERT_RADIUS_KM:-25}
     depends_on:
-      - db
-      - redis
-
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - .:/app
-
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   db:
     image: postgis/postgis:15-3.3
     container_name: coastaleye_db
-
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=coastaleye
-
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-coastaleye}
     ports:
       - "5432:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7-alpine
     container_name: coastaleye_redis
-
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres_data:

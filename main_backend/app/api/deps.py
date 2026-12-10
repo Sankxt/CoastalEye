@@ -60,10 +60,15 @@ async def get_current_user(
     if not user_id:
         raise AuthenticationFailedException("Token subject missing")
 
+    try:
+        user_id_int = int(user_id)
+    except (TypeError, ValueError):
+        raise AuthenticationFailedException("Invalid token subject")
+
     # Fetch user from database
     repo = UserRepository(session)
 
-    user = await repo.get_by_id(int(user_id))
+    user = await repo.get_by_id(user_id_int)
 
     # Validate user
     if not user or not user.is_active:
@@ -101,3 +106,15 @@ def require_roles(allowed_roles: List[UserRole]):
         return current_user
 
     return role_checker
+
+
+def require_citizen():
+    return require_roles([UserRole.CITIZEN])
+
+
+def require_moderator():
+    return require_roles([
+        UserRole.MODERATOR,
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    ])

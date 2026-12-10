@@ -3,7 +3,7 @@ from typing import List, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.integrations.open_meteo_client import OpenMeteoClient
 from app.repositories.weather_repository import WeatherRepository
-from app.models.weather_data import WeatherData
+from app.models.weather import WeatherData
 
 logger = logging.getLogger(__name__)
 

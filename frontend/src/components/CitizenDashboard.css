@@ -320,6 +320,11 @@ button {
     box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.12);
 }
 
+.status-dot-inactive {
+    background: #94a3b8;
+    box-shadow: 0 0 0 5px rgba(148, 163, 184, 0.14);
+}
+
 /* ============================================================
    LOCATION
    ============================================================ */
@@ -396,6 +401,48 @@ button {
 .location-button:hover:not(:disabled) {
     background: #dbeafe;
     transform: translateY(-1px);
+}
+
+.manual-location-form {
+    margin-top: 10px;
+    padding: 16px 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+}
+
+.manual-location-form label {
+    display: grid;
+    gap: 6px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.manual-location-form input {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #0f172a;
+    font: inherit;
+}
+
+.manual-location-form input:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.2);
+    border-color: #2563eb;
+}
+
+.manual-location-form p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #64748b;
+    font-size: 11px;
 }
 
 /* ============================================================
@@ -986,6 +1033,14 @@ button {
     .location-button {
         width: 100%;
         margin-top: 3px;
+    }
+
+    .manual-location-form {
+        grid-template-columns: 1fr;
+    }
+
+    .manual-location-form p {
+        grid-column: auto;
     }
 
     .section-heading {

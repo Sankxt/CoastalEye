@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
@@ -15,6 +15,11 @@ async def get_my_notifications(
     session: AsyncSession = Depends(get_session)
 ):
     """Get all notifications for the authenticated user."""
+    if current_user.id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user ID is unavailable",
+        )
     service = NotificationService(session)
     return await service.get_user_notifications(current_user.id)
 
@@ -25,5 +30,19 @@ async def mark_notification_as_read(
     session: AsyncSession = Depends(get_session)
 ):
     """Mark a notification as read."""
+    if current_user.id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user ID is unavailable",
+        )
     service = NotificationService(session)
-    return await service.mark_as_read(notification_id)
+    notification = await service.mark_as_read(
+        notification_id,
+        current_user.id,
+    )
+    if notification is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Notification not found",
+        )
+    return notification

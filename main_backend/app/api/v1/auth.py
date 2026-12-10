@@ -38,6 +38,21 @@ async def signup(
 
 
 @router.post(
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def register(
+    signup_data: SignupRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    """Public citizen-registration endpoint."""
+    service = AuthService(session)
+    _, tokens = await service.register_user(signup_data)
+    return tokens
+
+
+@router.post(
     "/login",
     response_model=TokenResponse,
 )

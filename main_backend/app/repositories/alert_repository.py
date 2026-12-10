@@ -1,10 +1,10 @@
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import or_
 from sqlmodel import select, desc
 from app.models.alert import Alert
 from app.models.notification import Notification
 from app.utils.time import utc_now
-from app.utils.geo import haversine_distance_km
 
 class AlertRepository:
     def __init__(self, session: AsyncSession):
@@ -22,18 +22,16 @@ class AlertRepository:
         return result.scalar_one_or_none()
 
     async def get_active_alerts(self) -> List[Alert]:
-        statement = select(Alert).where(Alert.is_active == True).order_by(desc(Alert.created_at))
+        statement = (
+            select(Alert)
+            .where(
+                Alert.is_active.is_(True),
+                or_(Alert.expires_at.is_(None), Alert.expires_at > utc_now()),
+            )
+            .order_by(desc(Alert.created_at))
+        )
         result = await self.session.execute(statement)
         return list(result.scalars().all())
-
-    async def get_active_alerts_near(self, lat: float, lon: float) -> List[Alert]:
-        alerts = await self.get_active_alerts()
-        matching = []
-        for a in alerts:
-            dist = haversine_distance_km(lat, lon, a.center_latitude, a.center_longitude)
-            if dist <= a.radius_km:
-                matching.append(a)
-        return matching
 
     async def create_notification(self, notification: Notification) -> Notification:
         self.session.add(notification)
@@ -46,13 +44,22 @@ class AlertRepository:
         result = await self.session.execute(statement)
         return list(result.scalars().all())
 
-    async def mark_notification_read(self, notification_id: int) -> Optional[Notification]:
-        statement = select(Notification).where(Notification.id == notification_id)
+    async def mark_user_notification_read(
+        self,
+        notification_id: int,
+        user_id: int,
+    ) -> Optional[Notification]:
+        statement = select(Notification).where(
+            Notification.id == notification_id,
+            Notification.user_id == user_id,
+        )
         result = await self.session.execute(statement)
-        notif = result.scalar_one_or_none()
-        if notif:
-            notif.is_read = True
-            self.session.add(notif)
-            await self.session.commit()
-            await self.session.refresh(notif)
-        return notif
+        notification = result.scalar_one_or_none()
+        if notification is None:
+            return None
+
+        notification.is_read = True
+        self.session.add(notification)
+        await self.session.commit()
+        await self.session.refresh(notification)
+        return notification

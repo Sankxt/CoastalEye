@@ -15,6 +15,7 @@ from app.models.audit_log import AuditLog
 from app.models.model_registry import ModelRegistry
 from app.models.hazard_event import HazardEvent
 from app.models.event_source import EventSource
+from app.models.monitoring_location import MonitoringLocation
 
 __all__ = [
     "UserRole",
@@ -39,4 +40,5 @@ __all__ = [
     "ModelRegistry",
     "HazardEvent",
     "EventSource",
+    "MonitoringLocation",
 ]

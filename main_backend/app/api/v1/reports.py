@@ -1,6 +1,7 @@
 from fastapi import (
     APIRouter,
     Depends,
+    HTTPException,
     UploadFile,
     File,
     status,
@@ -11,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import os
 import aiofiles
+from pathlib import Path
+from uuid import uuid4
 
 from app.core.database import get_session
 from app.services.report_service import ReportService
@@ -115,7 +118,7 @@ async def upload_report_media(
     report = await service.get_report(report_id)
 
     if not report:
-        return {"message": "Hazard report not found"}
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hazard report not found")
 
     # --------------------------------------------------------
     # Optional ownership protection
@@ -136,9 +139,10 @@ async def upload_report_media(
     is_privileged_user = current_user.role in allowed_roles
 
     if report.user_id != current_user.id and not is_privileged_user:
-        return {
-            "message": ("You are not authorized to upload " "media to this report.")
-        }
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to upload media to this report.",
+        )
 
     # --------------------------------------------------------
     # Validate file
@@ -156,10 +160,15 @@ async def upload_report_media(
     # Read file
     # --------------------------------------------------------
 
-    file_bytes = await file.read()
+    file_bytes = await file.read(10 * 1024 * 1024)
 
     if not file_bytes:
         return {"message": "The uploaded file is empty."}
+    if len(file_bytes) >= 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="The uploaded file exceeds the 10 MB limit.",
+        )
 
     # --------------------------------------------------------
     # Create safe-ish filename
@@ -167,11 +176,12 @@ async def upload_report_media(
     # Keep the original extension but avoid path traversal.
     # --------------------------------------------------------
 
-    original_filename = os.path.basename(file.filename)
+    original_extension = Path(file.filename).suffix.lower()
+    safe_filename = f"{report_id}_{uuid4().hex}{original_extension}"
 
     file_path = os.path.join(
         UPLOAD_DIR,
-        f"{report_id}_{original_filename}",
+        safe_filename,
     )
 
     # --------------------------------------------------------
@@ -199,7 +209,7 @@ async def upload_report_media(
 
     media = await service.attach_media(
         report_id=report_id,
-        media_url=(f"/static/" f"{report_id}_{original_filename}"),
+        media_url=(f"/static/" f"{safe_filename}"),
         media_bytes=file_bytes,
         media_type=media_type,
     )
@@ -262,6 +272,7 @@ async def get_my_reports(
 )
 async def get_report_details(
     report_id: int,
+    current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     """
@@ -272,6 +283,22 @@ async def get_report_details(
     """
 
     service = ReportService(session)
+
+    report = await service.get_report(report_id)
+    if not report:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hazard report not found")
+
+    privileged_roles = {
+        UserRole.MODERATOR,
+        UserRole.AUTHORITY,
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    }
+    if report.user_id != current_user.id and current_user.role not in privileged_roles:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to access this report.",
+        )
 
     return await service.get_report_with_media(report_id)
 

@@ -1,14 +1,12 @@
 import { useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { getAccessToken } from "../services/api";
+import { API_BASE_URL, getAccessToken } from "../services/api";
 import "./ReportHazard.css";
 
 interface ReportHazardProps {
     onClose: () => void;
     onSubmitted?: () => void;
 }
-
-const API_BASE_URL = "http://localhost:8000";
 
 const HAZARD_TYPES = [
     { value: "COASTAL_FLOOD", label: "Coastal Flood" },
@@ -25,7 +23,7 @@ const SEVERITIES = [
     { value: "LOW", label: "Low" },
     { value: "MEDIUM", label: "Medium" },
     { value: "HIGH", label: "High" },
-    { value: "CRITICAL", label: "Critical" },
+    { value: "EXTREME", label: "Extreme" },
 ];
 
 function getErrorMessage(data: unknown): string {

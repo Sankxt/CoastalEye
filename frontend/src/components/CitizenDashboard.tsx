@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-    getHazardEvents,
+    API_BASE_URL,
+    getNearbyHazardEvents,
+    getMonitoringLocation,
+    getMyReports,
     logout,
+    saveMonitoringLocation,
 } from "../services/api";
 import type { HazardEvent } from "../types/hazardEvent";
 import "./CitizenDashboard.css";
@@ -19,7 +23,8 @@ interface CitizenDashboardProps {
 interface UserLocation {
     latitude: number;
     longitude: number;
-    accuracy: number;
+    accuracy?: number;
+    source: "GPS" | "MANUAL";
 }
 
 interface ReportMedia {
@@ -48,8 +53,6 @@ interface CitizenReport {
     updated_at: string | null;
     media: ReportMedia[];
 }
-
-const API_BASE_URL = "http://localhost:8000";
 
 function getMediaUrl(mediaUrl: string): string {
     if (
@@ -188,8 +191,6 @@ function getReportTimelineSteps(status: string) {
  * This is intentionally separate from the
  * 10 km correlation radius used by Stage 7.
  */
-const ALERT_RADIUS_KM = 25;
-
 /*
  * Calculate distance between two coordinates
  * using the Haversine formula.
@@ -237,11 +238,9 @@ function formatHazardName(
         );
 }
 
-function formatDistance(
-    distanceKm: number
-): string {
+function formatDistance(distanceKm: number): string {
     if (distanceKm < 1) {
-        return `${Math.round(distanceKm * 1000)} m away`;
+        return "< 1 km away";
     }
 
     return `${distanceKm.toFixed(1)} km away`;
@@ -264,6 +263,15 @@ export default function CitizenDashboard({
 
     const [locationLoading, setLocationLoading] =
         useState(true);
+
+    const [alertRadiusKm, setAlertRadiusKm] =
+        useState<number | null>(null);
+
+    const [manualLatitude, setManualLatitude] =
+        useState("");
+
+    const [manualLongitude, setManualLongitude] =
+        useState("");
 
     const [eventsLoading, setEventsLoading] =
         useState(true);
@@ -299,57 +307,7 @@ export default function CitizenDashboard({
         try {
             setReportsLoading(true);
             setReportsError(null);
-
-            const token =
-                localStorage.getItem(
-                    "coastaleye_access_token"
-                );
-
-            if (!token) {
-                throw new Error(
-                    "Authentication required. Please log in again."
-                );
-            }
-
-            const response = await fetch(
-                `${API_BASE_URL}/api/v1/reports/my?skip=0&limit=100`,
-                {
-                    method: "GET",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            if (!response.ok) {
-                let message =
-                    `Failed to load report history (${response.status}).`;
-
-                try {
-                    const data =
-                        await response.json();
-
-                    if (
-                        data &&
-                        typeof data.detail === "string"
-                    ) {
-                        message = data.detail;
-                    }
-                } catch {
-                    // Keep the default message.
-                }
-
-                throw new Error(message);
-            }
-
-            const data =
-                await response.json();
-
-            setMyReports(
-                Array.isArray(data)
-                    ? data
-                    : []
-            );
+            setMyReports(await getMyReports<CitizenReport>());
         } catch (err) {
             setReportsError(
                 err instanceof Error
@@ -373,20 +331,7 @@ export default function CitizenDashboard({
             setEventsLoading(true);
             setError(null);
 
-            const data =
-                await getHazardEvents(50);
-
-            /*
-             * Citizens should only see hazards that
-             * have been verified by moderators.
-             */
-            const verifiedEvents =
-                data.filter(
-                    (event) =>
-                        event.status === "VERIFIED"
-                );
-
-            setEvents(verifiedEvents);
+            setEvents(await getNearbyHazardEvents());
         } catch (err) {
             setError(
                 err instanceof Error
@@ -418,18 +363,38 @@ export default function CitizenDashboard({
         }
 
         navigator.geolocation.getCurrentPosition(
-            (position) => {
-                setLocation({
+            async (position) => {
+                const currentLocation = {
                     latitude:
                         position.coords.latitude,
                     longitude:
                         position.coords.longitude,
                     accuracy:
                         position.coords.accuracy,
-                });
+                    source: "GPS" as const,
+                };
 
-                setLocationError(null);
-                setLocationLoading(false);
+                try {
+                    const saved =
+                        await saveMonitoringLocation(currentLocation);
+
+                    setLocation({
+                        ...currentLocation,
+                        latitude: saved.latitude ?? currentLocation.latitude,
+                        longitude: saved.longitude ?? currentLocation.longitude,
+                    });
+                    setAlertRadiusKm(saved.alert_radius_km);
+                    setLocationError(null);
+                    await loadHazards();
+                } catch (err) {
+                    setLocationError(
+                        err instanceof Error
+                            ? `Could not save your location: ${err.message}`
+                            : "Could not save your monitoring location."
+                    );
+                } finally {
+                    setLocationLoading(false);
+                }
             },
             (geoError) => {
                 let message =
@@ -454,7 +419,6 @@ export default function CitizenDashboard({
                     message =
                         "Location request timed out. Please try again.";
                 }
-
                 setLocationError(message);
                 setLocationLoading(false);
             },
@@ -466,6 +430,80 @@ export default function CitizenDashboard({
         );
     }
 
+    async function loadMonitoringLocation() {
+        try {
+            const settings = await getMonitoringLocation();
+            setAlertRadiusKm(settings.alert_radius_km);
+            if (
+                settings.latitude !== null &&
+                settings.longitude !== null
+            ) {
+                setLocation({
+                    latitude: settings.latitude,
+                    longitude: settings.longitude,
+                    source: settings.source ?? "MANUAL",
+                });
+                setManualLatitude(String(settings.latitude));
+                setManualLongitude(String(settings.longitude));
+            }
+        } catch (err) {
+            setLocationError(
+                err instanceof Error
+                    ? err.message
+                    : "Unable to load your saved monitoring location."
+            );
+        } finally {
+            setLocationLoading(false);
+        }
+    }
+
+    async function saveManualLocation(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        const latitude = Number(manualLatitude);
+        const longitude = Number(manualLongitude);
+        if (
+            !manualLatitude.trim() ||
+            !manualLongitude.trim() ||
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude) ||
+            latitude < -90 ||
+            latitude > 90 ||
+            longitude < -180 ||
+            longitude > 180
+        ) {
+            setLocationError(
+                "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)."
+            );
+            return;
+        }
+
+        setLocationLoading(true);
+        setLocationError(null);
+        try {
+            const settings = await saveMonitoringLocation({
+                latitude,
+                longitude,
+                source: "MANUAL",
+            });
+            setLocation({
+                latitude: settings.latitude ?? latitude,
+                longitude: settings.longitude ?? longitude,
+                source: "MANUAL",
+            });
+            setAlertRadiusKm(settings.alert_radius_km);
+            await loadHazards();
+        } catch (err) {
+            setLocationError(
+                err instanceof Error
+                    ? err.message
+                    : "Unable to save the selected location."
+            );
+        } finally {
+            setLocationLoading(false);
+        }
+    }
+
     /*
      * ============================================================
      * INITIAL LOAD
@@ -475,7 +513,7 @@ export default function CitizenDashboard({
     useEffect(() => {
         loadHazards();
         loadMyReports();
-        requestLocation();
+        loadMonitoringLocation();
     }, []);
 
     /*
@@ -485,34 +523,22 @@ export default function CitizenDashboard({
      */
 
     const nearbyHazards = useMemo(() => {
-        if (!location) {
-            return [];
-        }
+        if (!location) return [];
 
         return events
             .map((event) => {
-                const distance =
-                    calculateDistanceKm(
-                        location.latitude,
-                        location.longitude,
-                        event.latitude,
-                        event.longitude
-                    );
+                const distance = calculateDistanceKm(
+                    location.latitude,
+                    location.longitude,
+                    event.latitude,
+                    event.longitude
+                );
 
-                return {
-                    event,
-                    distance,
-                };
+                return { event, distance };
             })
-            .filter(
-                ({ distance }) =>
-                    distance <= ALERT_RADIUS_KM
-            )
-            .sort(
-                (a, b) =>
-                    a.distance - b.distance
-            );
-    }, [events, location]);
+            .filter(({ distance }) => distance <= (alertRadiusKm ?? 0))
+            .sort((a, b) => a.distance - b.distance);
+    }, [events, location, alertRadiusKm]);
 
     /*
      * ============================================================
@@ -644,10 +670,17 @@ export default function CitizenDashboard({
 
                     <div className="citizen-status">
 
-                        <span className="status-dot"></span>
+                        <span
+                            className={`status-dot ${location
+                                ? ""
+                                : "status-dot-inactive"
+                                }`}
+                        ></span>
 
                         <span>
-                            Safety monitoring active
+                            {location
+                                ? "Safety monitoring active"
+                                : "Set a location for alerts"}
                         </span>
 
                     </div>
@@ -672,26 +705,27 @@ export default function CitizenDashboard({
 
                         {locationLoading ? (
                             <p>
-                                Detecting your
-                                current location...
+                                Loading saved monitoring location...
                             </p>
                         ) : location ? (
                             <>
                                 <p className="location-success">
-                                    Location detected
+                                    {location.source === "GPS"
+                                        ? "GPS monitoring location saved"
+                                        : "Manual monitoring location saved"}
                                 </p>
 
-                                <small>
-                                    Accuracy: approximately{" "}
-                                    {Math.round(
-                                        location.accuracy
-                                    )}{" "}
-                                    meters
-                                </small>
+                                {location.accuracy !== undefined && (
+                                    <small>
+                                        GPS accuracy: approximately{" "}
+                                        {Math.round(location.accuracy)} meters
+                                    </small>
+                                )}
                             </>
                         ) : (
                             <p className="location-warning">
-                                {locationError}
+                                {locationError ||
+                                    "Set a monitoring location to receive nearby alerts."}
                             </p>
                         )}
 
@@ -704,10 +738,55 @@ export default function CitizenDashboard({
                     >
                         {locationLoading
                             ? "Locating..."
-                            : "Refresh Location"}
+                            : "Use Current Location"}
                     </button>
 
                 </section>
+
+                <form
+                    className="manual-location-form"
+                    onSubmit={saveManualLocation}
+                >
+                    <label>
+                        Monitoring latitude
+                        <input
+                            type="number"
+                            min="-90"
+                            max="90"
+                            step="any"
+                            value={manualLatitude}
+                            onChange={(event) =>
+                                setManualLatitude(event.target.value)
+                            }
+                            placeholder="e.g. 19.0760"
+                        />
+                    </label>
+                    <label>
+                        Monitoring longitude
+                        <input
+                            type="number"
+                            min="-180"
+                            max="180"
+                            step="any"
+                            value={manualLongitude}
+                            onChange={(event) =>
+                                setManualLongitude(event.target.value)
+                            }
+                            placeholder="e.g. 72.8777"
+                        />
+                    </label>
+                    <button
+                        className="location-button"
+                        type="submit"
+                        disabled={locationLoading}
+                    >
+                        Save Monitoring Point
+                    </button>
+                    <p>
+                        Your precise location is private to your account and is
+                        used only to filter your alerts.
+                    </p>
+                </form>
 
                 {/* ==================================================
                     ERROR
@@ -769,7 +848,7 @@ export default function CitizenDashboard({
                             </strong>
 
                             <span>
-                                Verified Hazards
+                                Nearby Verified Hazards
                             </span>
                         </div>
 
@@ -783,7 +862,9 @@ export default function CitizenDashboard({
 
                         <div>
                             <strong>
-                                {ALERT_RADIUS_KM} km
+                                {alertRadiusKm === null
+                                    ? "Loading"
+                                    : `${alertRadiusKm} km`}
                             </strong>
 
                             <span>
@@ -821,7 +902,9 @@ export default function CitizenDashboard({
 
                             <p>
                                 Verified hazards within{" "}
-                                {ALERT_RADIUS_KM} km
+                                {alertRadiusKm === null
+                                    ? "the configured radius"
+                                    : `${alertRadiusKm} km`}
                                 of your location.
                             </p>
                         </div>
@@ -856,8 +939,8 @@ export default function CitizenDashboard({
                                     CoastalEye cannot
                                     determine which
                                     hazards are near you
-                                    until location access
-                                    is allowed.
+                                    until you save a monitoring location. You can
+                                    use GPS or enter coordinates manually.
                                 </p>
 
                                 <button
@@ -865,7 +948,7 @@ export default function CitizenDashboard({
                                         requestLocation
                                     }
                                 >
-                                    Allow Location
+                                    Use Current Location
                                 </button>
 
                             </div>
@@ -902,7 +985,9 @@ export default function CitizenDashboard({
                                     No verified coastal
                                     hazard has been
                                     detected within{" "}
-                                    {ALERT_RADIUS_KM} km
+                                    {alertRadiusKm === null
+                                        ? "the configured radius"
+                                        : `${alertRadiusKm} km`}
                                     of your current
                                     location.
                                 </p>

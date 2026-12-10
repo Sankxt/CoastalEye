@@ -1,5 +1,12 @@
 import pytest
 from httpx import AsyncClient
+from datetime import timedelta
+from jose import jwt
+
+from app.core.config import get_settings
+from app.core.security import get_password_hash
+from app.models.role import UserRole
+from app.models.user import User
 
 @pytest.mark.asyncio
 async def test_auth_flow(client: AsyncClient):
@@ -34,3 +41,105 @@ async def test_auth_flow(client: AsyncClient):
     profile = me_res.json()
     assert profile["email"] == "testuser@coastaleye.org"
     assert profile["role"] == "CITIZEN"
+
+
+@pytest.mark.asyncio
+async def test_register_endpoint_and_public_role_restriction(client: AsyncClient):
+    payload = {
+        "email": "citizen@coastaleye.org",
+        "password": "Citizen123!",
+        "confirm_password": "Citizen123!",
+        "full_name": "Citizen One",
+    }
+    response = await client.post("/api/v1/auth/register", json=payload)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["role"] == "CITIZEN"
+    assert "hashed_password" not in body
+
+    mismatch = dict(payload, email="mismatch@coastaleye.org", confirm_password="Wrong123!")
+    mismatch_response = await client.post("/api/v1/auth/register", json=mismatch)
+    assert mismatch_response.status_code == 422
+
+    moderator = dict(payload, email="moderator@coastaleye.org", role="MODERATOR")
+    moderator_response = await client.post("/api/v1/auth/register", json=moderator)
+    assert moderator_response.status_code == 422
+
+    duplicate = await client.post("/api/v1/auth/register", json=payload)
+    assert duplicate.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_inactive_and_stale_role_accounts(client: AsyncClient, async_session):
+    inactive = User(
+        email="inactive@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        full_name="Inactive User",
+        role=UserRole.CITIZEN,
+        is_active=False,
+    )
+    async_session.add(inactive)
+    await async_session.commit()
+    await async_session.refresh(inactive)
+
+    login = await client.post("/api/v1/auth/login", json={
+        "email": "inactive@coastaleye.org",
+        "password": "Password123!",
+    })
+    assert login.status_code == 401
+
+    moderator = User(
+        email="stale@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        full_name="Role Changed User",
+        role=UserRole.MODERATOR,
+        is_active=True,
+    )
+    async_session.add(moderator)
+    await async_session.commit()
+    await async_session.refresh(moderator)
+
+    login = await client.post("/api/v1/auth/login", json={
+        "email": "stale@coastaleye.org",
+        "password": "Password123!",
+    })
+    token = login.json()["access_token"]
+
+    moderator.role = UserRole.CITIZEN
+    async_session.add(moderator)
+    await async_session.commit()
+
+    protected = await client.get(
+        "/api/v1/hazard-events/1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert protected.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_jwt_expiry_and_malformed_tokens(client: AsyncClient):
+    settings = get_settings()
+    expired = jwt.encode(
+        {
+            "sub": "999",
+            "role": "CITIZEN",
+            "type": "access",
+            "exp": 1,
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+    response = await client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {expired}"},
+    )
+    assert response.status_code == 401
+
+    malformed = await client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": "Bearer not-a-jwt"},
+    )
+    assert malformed.status_code == 401
+
+    missing = await client.get("/api/v1/users/me")
+    assert missing.status_code == 401

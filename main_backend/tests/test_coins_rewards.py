@@ -1,8 +1,11 @@
 import pytest
 from httpx import AsyncClient
+from app.core.security import get_password_hash
+from app.models.role import UserRole
+from app.models.user import User
 
 @pytest.mark.asyncio
-async def test_uuid_and_coin_rewards_flow(client: AsyncClient):
+async def test_uuid_and_coin_rewards_flow(client: AsyncClient, async_session):
     # 1. Register a Citizen user
     citizen_payload = {
         "email": "coastal_hero@coastaleye.org",
@@ -15,16 +18,23 @@ async def test_uuid_and_coin_rewards_flow(client: AsyncClient):
     citizen_token = res.json()["access_token"]
     citizen_headers = {"Authorization": f"Bearer {citizen_token}"}
 
-    # 2. Register an Authority user
-    authority_payload = {
+    # 2. Provision the trusted Authority user directly in the test database
+    authority = User(
+        email="lead_officer@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        full_name="Disaster Officer",
+        role=UserRole.AUTHORITY,
+    )
+    async_session.add(authority)
+    await async_session.commit()
+    await async_session.refresh(authority)
+
+    authority_login = await client.post("/api/v1/auth/login", json={
         "email": "lead_officer@coastaleye.org",
         "password": "Password123!",
-        "full_name": "Disaster Officer",
-        "role": "AUTHORITY"
-    }
-    res_auth = await client.post("/api/v1/auth/signup", json=authority_payload)
-    assert res_auth.status_code == 201
-    authority_token = res_auth.json()["access_token"]
+    })
+    assert authority_login.status_code == 200
+    authority_token = authority_login.json()["access_token"]
     authority_headers = {"Authorization": f"Bearer {authority_token}"}
 
     # 3. Check Citizen profile - verify UUID and initial 0 coins
