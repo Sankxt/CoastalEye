@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { register } from "../services/api";
+import { useAuth } from "../auth/AuthContext";
 import { validateEmailDomain } from "../utils/emailValidation";
 
 interface RegisterProps {
@@ -15,6 +15,7 @@ export default function Register({
     onRegister,
     sessionExpired = false,
 }: RegisterProps) {
+    const { register: createAccount } = useAuth();
     const [fullName, setFullName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -60,17 +61,13 @@ export default function Register({
 
         setLoading(true);
         try {
-            const response = await register({
+            const authenticatedUser = await createAccount({
                 full_name: fullName.trim(),
                 email: email.trim(),
                 password,
                 confirm_password: confirmPassword,
             });
-            onRegister({
-                user_id: response.user_id,
-                email: response.email,
-                role: response.role,
-            });
+            onRegister(authenticatedUser);
         } catch (err) {
             setError(err instanceof Error ? err.message : "Registration failed.");
         } finally {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { login } from "../services/api";
+import { useAuth } from "../auth/AuthContext";
 import { validateEmailDomain } from "../utils/emailValidation";
 
 interface LoginProps {
@@ -13,6 +13,7 @@ interface LoginProps {
 }
 
 export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
+    const { login: authenticate } = useAuth();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
@@ -31,13 +32,8 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
         setLoading(true);
 
         try {
-            const response = await login(email, password);
-
-            onLogin({
-                user_id: response.user_id,
-                email: response.email,
-                role: response.role,
-            });
+            const authenticatedUser = await authenticate(email, password);
+            onLogin(authenticatedUser);
         } catch (err) {
             setError(
                 err instanceof Error
