@@ -117,7 +117,10 @@ export default function MultiHazardPredictionCard({
                         <PredictionItem title="Coastal flood" prediction={prediction.flood_prediction} />
                         <PredictionItem title="High waves" prediction={prediction.wave_prediction} />
                     </div>
-                    <p className="multi-hazard-disclaimer">{prediction.probability_note}</p>
+                    <p className="multi-hazard-disclaimer">
+                        Experimental model estimates are not calibrated forecasts or official warnings.
+                        The repository’s default training datasets contain generated synthetic samples.
+                    </p>
 
                     <div className="multi-hazard-data">
                         <h4>Data used</h4>
@@ -151,13 +154,14 @@ export default function MultiHazardPredictionCard({
                     </div>
 
                     <details className="multi-hazard-limitations">
-                        <summary>Limitations and interpretation</summary>
-                        <p>{prediction.probability_note}</p>
-                        <ul>
-                            {prediction.data_quality.limitations.map((limitation) => (
-                                <li key={limitation}>{limitation}</li>
-                            ))}
-                        </ul>
+                        <summary>Model data notes</summary>
+                        <p>
+                            Outputs are saved model estimates, not confirmed incidents.
+                            The default CSVs are generated training samples and artifact
+                            provenance is not recorded. Missing local measurements may
+                            be filled by the assumptions listed above; no separate
+                            storm-surge model is configured.
+                        </p>
                     </details>
                 </>
             ) : (
@@ -166,7 +170,7 @@ export default function MultiHazardPredictionCard({
                     <span>
                         {isLoading
                             ? "Checking the nearest supported coastal checkpoint and stored telemetry."
-                            : "Select “Refresh and assess” to calculate a prototype risk estimate."}
+                            : "Select “Refresh and assess” to calculate a current-condition estimate."}
                     </span>
                 </div>
             )}

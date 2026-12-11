@@ -31,6 +31,7 @@ interface SuperAdminDashboardProps {
     user: StoredUser;
     onLogout: () => void;
     onOpenModeratorDashboard: () => void;
+    onOpenCoastalMap?: () => void;
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -41,6 +42,7 @@ export default function SuperAdminDashboard({
     user,
     onLogout,
     onOpenModeratorDashboard,
+    onOpenCoastalMap,
 }: SuperAdminDashboardProps) {
     const [section, setSection] = useState<AdminSection>("users");
     const [users, setUsers] = useState<AdminUser[]>([]);
@@ -277,6 +279,14 @@ export default function SuperAdminDashboard({
                     >
                         <span>◉</span> Hazard review
                     </button>
+                    {onOpenCoastalMap && (
+                        <button
+                            className="moderator-link"
+                            onClick={onOpenCoastalMap}
+                        >
+                            <span>◎</span> Coastal intelligence map
+                        </button>
+                    )}
                 </nav>
 
                 <div className="super-admin-sidebar-footer">

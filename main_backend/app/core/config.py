@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     REPORT_DUPLICATE_TEXT_THRESHOLD: float = Field(default=0.82, ge=0, le=1)
     REPORT_TEMPORAL_MAX_AGE_DAYS: int = Field(default=30, gt=0, le=3650)
     REPORT_VERIFICATION_MAX_RETRIES: int = Field(default=3, gt=0, le=10)
+    SOCIAL_MEDIA_RETENTION_DAYS: int = Field(default=30, gt=0, le=3650)
 
     # API Keys
     OPEN_METEO_URL: str = "https://api.open-meteo.com/v1"

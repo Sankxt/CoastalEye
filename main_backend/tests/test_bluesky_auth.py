@@ -34,44 +34,22 @@ async def main():
 
     print("\nLogging into Bluesky...")
 
-    # Login using App Password
-    profile = await client.login(
-        BLUESKY_HANDLE,
-        BLUESKY_APP_PASSWORD,
-    )
+    try:
+        await client.login(
+            BLUESKY_HANDLE,
+            BLUESKY_APP_PASSWORD,
+        )
+        print("Bluesky login successful.")
 
-    print("Login successful!")
-    print("Handle:", profile.handle)
-    print("DID:", profile.did)
-
-    # Search public posts
-    print("\nSearching for cyclone posts...")
-
-    response = await client.app.bsky.feed.search_posts(
-        params={
-            "q": "cyclone",
-            "limit": 5,
-        }
-    )
-
-    print("Posts found:", len(response.posts))
-
-    # Display posts
-    for index, post in enumerate(response.posts, start=1):
-
-        print("\n--------------------------------------")
-        print(f"POST {index}")
-        print("--------------------------------------")
-
-        print("Author:", post.author.handle)
-        print("Text:", post.record.text)
-        print("URI:", post.uri)
-        print("CID:", post.cid)
-        print("Created:", post.record.created_at)
-
-    print("\n======================================")
-    print("       BLUESKY TEST COMPLETED")
-    print("======================================")
+        response = await client.app.bsky.feed.search_posts(
+            params={
+                "q": "cyclone",
+                "limit": 5,
+            }
+        )
+        print("Bluesky search completed; posts returned:", len(response.posts))
+    finally:
+        await client.request.close()
 
 
 if __name__ == "__main__":

@@ -296,12 +296,13 @@ class CorrelationService:
         )
 
         social_confidence = self._normalize_source_confidence(
-            post.urgency_score
+            post.relevance_score
         )
 
         evidence_note = (
-            f"Social post #{post.id} ({post.platform}): "
-            f"{post.content}"
+            f"Public {post.platform} post #{post.id}; "
+            f"rule-based hazard relevance score "
+            f"{social_confidence:.3f}. Human review required."
         )
 
         if matched_event is not None:
@@ -696,7 +697,7 @@ class CorrelationService:
 
         if social_confidence is None:
             social_confidence = self._normalize_source_confidence(
-                post.urgency_score
+                post.relevance_score
             )
 
         occurrence_time = self._database_datetime(
@@ -717,9 +718,13 @@ class CorrelationService:
             ),
             source_count=0,
             title=(
-                f"{self._hazard_title(post.detected_hazard)} detected"
+                f"Potential {self._hazard_title(post.detected_hazard)} "
+                "social signal"
             ),
-            description=post.content,
+            description=(
+                "Potential hazard signal from a public social-media post; "
+                "human verification required."
+            ),
             status="DETECTED",
             start_time=occurrence_time,
             last_updated=self._database_datetime(utc_now()),

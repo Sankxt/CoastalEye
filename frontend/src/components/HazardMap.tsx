@@ -1,14 +1,34 @@
-import { useEffect, useMemo, useState } from "react";
 import {
+    Fragment,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import {
+    Circle,
     CircleMarker,
     MapContainer,
     Marker,
     Popup,
     TileLayer,
     useMap,
+    useMapEvents,
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import type {
+    MapAlert,
+    MapCheckpoint,
+    MapIncident,
+    MapLayers,
+    MapPrediction,
+    MapReport,
+    MapViewport,
+    MapWeatherObservation,
+} from "../services/api";
+import "./HazardMap.css";
 
 interface HazardEvent {
     id: number;
@@ -44,6 +64,43 @@ interface CitizenReport {
 interface HazardMapProps {
     hazards: HazardEvent[];
     reports?: CitizenReport[];
+    mapLayers?: MapLayers | null;
+    layerVisibility?: MapLayerVisibility;
+    onViewportChange?: (viewport: MapViewport) => void;
+    onSelectFeature?: (selection: MapSelection) => void;
+    searchText?: string;
+}
+
+export interface MapLayerVisibility {
+    reports: boolean;
+    incidents: boolean;
+    cyclone: boolean;
+    coastalFlood: boolean;
+    highWave: boolean;
+    weather: boolean;
+    alerts: boolean;
+    checkpoints: boolean;
+}
+
+export type MapSelection =
+    | { kind: "report"; data: MapReport }
+    | { kind: "incident"; data: MapIncident }
+    | { kind: "prediction"; data: MapPrediction }
+    | { kind: "weather"; data: MapWeatherObservation }
+    | { kind: "alert"; data: MapAlert }
+    | { kind: "checkpoint"; data: MapCheckpoint };
+
+type MapFeature = MapSelection & {
+    latitude: number;
+    longitude: number;
+    label: string;
+};
+
+interface LayerMarkersProps {
+    mapLayers: MapLayers;
+    layerVisibility: MapLayerVisibility;
+    searchText: string;
+    onSelectFeature?: (selection: MapSelection) => void;
 }
 
 interface UserLocation {
@@ -196,6 +253,323 @@ function createReportIcon() {
     });
 }
 
+function getFeatureAppearance(feature: MapFeature): {
+    color: string;
+    marker: string;
+} {
+    switch (feature.kind) {
+        case "report":
+            if (
+                feature.data.status === "AI_PROCESSING" ||
+                feature.data.status === "NEEDS_HUMAN_REVIEW"
+            ) {
+                return { color: "#7e22ce", marker: "AI" };
+            }
+            return {
+                color: feature.data.status === "VERIFIED" ? "#15803d" : "#c2410c",
+                marker: "R",
+            };
+        case "incident":
+            return {
+                color: feature.data.status === "VERIFIED" ? "#b91c1c" : "#7c3aed",
+                marker: "!",
+            };
+        case "prediction":
+            return {
+                color: "#6d28d9",
+                marker: feature.data.hazard_type === "CYCLONE"
+                    ? "C"
+                    : feature.data.hazard_type === "COASTAL_FLOOD"
+                        ? "F"
+                        : "W",
+            };
+        case "weather":
+            return { color: "#0369a1", marker: "W" };
+        case "alert":
+            return { color: "#7f1d1d", marker: "A" };
+        case "checkpoint":
+            return { color: "#334155", marker: "CP" };
+    }
+}
+
+function createFeatureIcon(feature: MapFeature): L.DivIcon {
+    const appearance = getFeatureAppearance(feature);
+    return L.divIcon({
+        className: "coastaleye-layer-marker",
+        html: `<span style="background:${appearance.color}">${appearance.marker}</span>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+        popupAnchor: [0, -16],
+    });
+}
+
+function createClusterIcon(count: number): L.DivIcon {
+    return L.divIcon({
+        className: "coastaleye-map-cluster",
+        html: `<span>${count}</span>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
+    });
+}
+
+function getFeatureLabel(selection: MapSelection): string {
+    switch (selection.kind) {
+        case "report":
+            return `Report #${selection.data.id} · ${selection.data.hazard_type}`;
+        case "incident":
+            return selection.data.title;
+        case "prediction":
+            return `${selection.data.hazard_type} estimate`;
+        case "weather":
+            return selection.data.location_name || "Weather observation";
+        case "alert":
+            return selection.data.title;
+        case "checkpoint":
+            return selection.data.name;
+    }
+}
+
+function MapViewportReporter({
+    onViewportChange,
+}: {
+    onViewportChange: (viewport: MapViewport) => void;
+}) {
+    const map = useMap();
+    const lastViewport = useRef<MapViewport | null>(null);
+    const reportViewport = useCallback(() => {
+        const bounds = map.getBounds();
+        const viewport = {
+            min_lat: Math.max(-90, bounds.getSouth()),
+            max_lat: Math.min(90, bounds.getNorth()),
+            min_lon: Math.max(-180, bounds.getWest()),
+            max_lon: Math.min(180, bounds.getEast()),
+        };
+        const previous = lastViewport.current;
+        if (
+            previous &&
+            previous.min_lat === viewport.min_lat &&
+            previous.max_lat === viewport.max_lat &&
+            previous.min_lon === viewport.min_lon &&
+            previous.max_lon === viewport.max_lon
+        ) {
+            return;
+        }
+        lastViewport.current = viewport;
+        onViewportChange(viewport);
+    }, [map, onViewportChange]);
+
+    useMapEvents({
+        moveend: reportViewport,
+        zoomend: reportViewport,
+    });
+
+    useEffect(() => {
+        map.whenReady(reportViewport);
+    }, [map, reportViewport]);
+
+    return null;
+}
+
+function LayerMarkers({
+    mapLayers,
+    layerVisibility,
+    searchText,
+    onSelectFeature,
+}: LayerMarkersProps) {
+    const map = useMap();
+    const [zoom, setZoom] = useState(map.getZoom());
+    useMapEvents({
+        zoomend: () => setZoom(map.getZoom()),
+    });
+
+    const features: MapFeature[] = [];
+    if (layerVisibility.reports) {
+        features.push(...mapLayers.reports.map((data) => ({
+            kind: "report" as const,
+            data,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            label: `Report #${data.id} ${data.report_number} ${data.title || ""} ${data.hazard_type} ${data.status} ${data.location_name || ""}`,
+        })));
+    }
+    if (layerVisibility.incidents) {
+        features.push(...mapLayers.incidents.map((data) => ({
+            kind: "incident" as const,
+            data,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            label: `${data.title} ${data.hazard_type} ${data.status} ${data.location_name || ""}`,
+        })));
+    }
+    if (layerVisibility.cyclone) {
+        features.push(...mapLayers.predictions
+            .filter((data) => data.hazard_type === "CYCLONE")
+            .map((data) => ({
+                kind: "prediction" as const,
+                data,
+                latitude: data.latitude,
+                longitude: data.longitude,
+                label: `${data.hazard_type} ${data.location_name || ""}`,
+            })));
+    }
+    if (layerVisibility.coastalFlood) {
+        features.push(...mapLayers.predictions
+            .filter((data) => data.hazard_type === "COASTAL_FLOOD")
+            .map((data) => ({
+                kind: "prediction" as const,
+                data,
+                latitude: data.latitude,
+                longitude: data.longitude,
+                label: `${data.hazard_type} ${data.location_name || ""}`,
+            })));
+    }
+    if (layerVisibility.highWave) {
+        features.push(...mapLayers.predictions
+            .filter((data) => data.hazard_type === "HIGH_WAVE")
+            .map((data) => ({
+                kind: "prediction" as const,
+                data,
+                latitude: data.latitude,
+                longitude: data.longitude,
+                label: `${data.hazard_type} ${data.location_name || ""}`,
+            })));
+    }
+    if (layerVisibility.weather) {
+        features.push(...mapLayers.weather_observations.map((data) => ({
+            kind: "weather" as const,
+            data,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            label: `Weather ${data.location_name || ""}`,
+        })));
+    }
+    if (layerVisibility.alerts) {
+        features.push(...mapLayers.alerts.map((data) => ({
+            kind: "alert" as const,
+            data,
+            latitude: data.center_latitude,
+            longitude: data.center_longitude,
+            label: `${data.title} ${data.hazard_type} ${data.target_region_name || ""}`,
+        })));
+    }
+    if (layerVisibility.checkpoints) {
+        features.push(...mapLayers.checkpoints.map((data) => ({
+            kind: "checkpoint" as const,
+            data,
+            latitude: data.latitude,
+            longitude: data.longitude,
+            label: data.name,
+        })));
+    }
+
+    const normalizedSearch = searchText.trim().toLocaleLowerCase();
+    const visibleFeatures = normalizedSearch
+        ? features.filter((feature) =>
+            feature.label.toLocaleLowerCase().includes(normalizedSearch),
+        )
+        : features;
+    const groups = new Map<string, MapFeature[]>();
+    visibleFeatures.forEach((feature) => {
+        const point = map.project(
+            L.latLng(feature.latitude, feature.longitude),
+            zoom,
+        );
+        const key = `${Math.floor(point.x / 52)}:${Math.floor(point.y / 52)}`;
+        const group = groups.get(key) ?? [];
+        group.push(feature);
+        groups.set(key, group);
+    });
+
+    return (
+        <>
+            {layerVisibility.alerts && mapLayers.alerts.map((alert) => (
+                <Circle
+                    key={`alert-coverage-${alert.id}`}
+                    center={[alert.center_latitude, alert.center_longitude]}
+                    radius={alert.radius_km * 1000}
+                    pathOptions={{
+                        color: "#b91c1c",
+                        fillColor: "#ef4444",
+                        fillOpacity: 0.1,
+                        weight: 2,
+                    }}
+                />
+            ))}
+            {[...groups.values()].map((group) => {
+                if (group.length > 1) {
+                    const center: [number, number] = [
+                        group.reduce((sum, feature) => sum + feature.latitude, 0) / group.length,
+                        group.reduce((sum, feature) => sum + feature.longitude, 0) / group.length,
+                    ];
+                    return (
+                        <Marker
+                            key={`cluster-${group.map((item) => `${item.kind}-${item.kind === "checkpoint" ? item.data.name : item.data.id}`).join("-")}`}
+                            position={center}
+                            icon={createClusterIcon(group.length)}
+                            eventHandlers={{
+                                click: () => map.setView(center, Math.min(zoom + 2, 15)),
+                            }}
+                        >
+                            <Popup>
+                                <strong>{group.length} map features</strong>
+                                <ul>
+                                    {group.slice(0, 8).map((feature, index) => (
+                                        <li key={`${feature.kind}-${feature.label}-${index}`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => onSelectFeature?.(feature)}
+                                            >
+                                                {feature.label}
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                                {group.length > 8 && (
+                                    <p>Zoom in to inspect the remaining features.</p>
+                                )}
+                            </Popup>
+                        </Marker>
+                    );
+                }
+
+                const feature = group[0];
+                const position: [number, number] = [
+                    feature.latitude,
+                    feature.longitude,
+                ];
+                const featureKey = `${feature.kind}-${feature.kind === "checkpoint" ? feature.data.name : feature.data.id}`;
+                return (
+                    <Fragment key={featureKey}>
+                        <Marker
+                            position={position}
+                            icon={createFeatureIcon(feature)}
+                            eventHandlers={{
+                                click: () => onSelectFeature?.(feature),
+                            }}
+                        >
+                            <Popup>
+                                <strong>{getFeatureLabel(feature)}</strong>
+                                <div>{feature.kind === "report"
+                                    ? `${feature.data.hazard_type} · ${feature.data.status}`
+                                    : feature.kind === "incident"
+                                        ? `${feature.data.hazard_type} · ${feature.data.status}`
+                                        : feature.kind === "prediction"
+                                            ? `${feature.data.risk_level} estimate`
+                                            : feature.kind === "alert"
+                                                ? `${feature.data.severity} active alert`
+                                                : feature.kind === "weather"
+                                                    ? feature.data.source
+                                                    : feature.data.source}</div>
+                                <small>Select marker to open details.</small>
+                            </Popup>
+                        </Marker>
+                    </Fragment>
+                );
+            })}
+        </>
+    );
+}
+
 /* -------------------------------------------------------
    USER LOCATION MARKER
 ------------------------------------------------------- */
@@ -248,6 +622,11 @@ function MapController({
 export default function HazardMap({
     hazards,
     reports = [],
+    mapLayers = null,
+    layerVisibility,
+    onViewportChange,
+    onSelectFeature,
+    searchText = "",
 }: HazardMapProps) {
     const [
         userLocation,
@@ -418,8 +797,7 @@ export default function HazardMap({
                             fontWeight: 700,
                         }}
                     >
-                        🌊 CoastalEye — Live
-                        Hazard Map
+                        CoastalEye Coastal Intelligence Map
                     </h2>
 
                     <p
@@ -430,8 +808,8 @@ export default function HazardMap({
                             fontSize: "14px",
                         }}
                     >
-                        Monitor verified and
-                        active coastal hazards.
+                        Map symbols distinguish reports, verified incidents, model estimates,
+                        stored observations, and active authorized alerts.
                     </p>
                 </div>
 
@@ -515,6 +893,21 @@ export default function HazardMap({
                         attribution='&copy; OpenStreetMap contributors'
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     />
+
+                    {onViewportChange && (
+                        <MapViewportReporter
+                            onViewportChange={onViewportChange}
+                        />
+                    )}
+
+                    {mapLayers && layerVisibility && (
+                        <LayerMarkers
+                            mapLayers={mapLayers}
+                            layerVisibility={layerVisibility}
+                            searchText={searchText}
+                            onSelectFeature={onSelectFeature}
+                        />
+                    )}
 
                     <MapController
                         location={
@@ -919,33 +1312,38 @@ export default function HazardMap({
                         "1px solid #e2e8f0",
                 }}
             >
-                <span>
-                    🔴 High{" "}
-                    <strong>
-                        ({highCount})
-                    </strong>
-                </span>
-
-                <span>
-                    🟠 Medium{" "}
-                    <strong>
-                        ({mediumCount})
-                    </strong>
-                </span>
-
-                <span>
-                    🟡 Low{" "}
-                    <strong>
-                        ({lowCount})
-                    </strong>
-                </span>
-
-                <span>
-                    📍 My Reports{" "}
-                    <strong>
-                        ({reports.length})
-                    </strong>
-                </span>
+                {mapLayers ? (
+                    <>
+                        <span>🔴 Verified incident</span>
+                        <span>🟢 Human-verified citizen report</span>
+                        <span>🟠 Citizen report awaiting verification</span>
+                        <span>🟣 Correlated incident under review</span>
+                        <span>🟣 AI-flagged report / model estimate</span>
+                        <span>🟤 Active authorized alert</span>
+                        <span>🔵 Stored weather observation</span>
+                        <span>⚫ Configured checkpoint</span>
+                        <span>Numbered marker = clustered features; zoom in</span>
+                    </>
+                ) : (
+                    <>
+                        <span>
+                            🔴 High{" "}
+                            <strong>({highCount})</strong>
+                        </span>
+                        <span>
+                            🟠 Medium{" "}
+                            <strong>({mediumCount})</strong>
+                        </span>
+                        <span>
+                            🟡 Low{" "}
+                            <strong>({lowCount})</strong>
+                        </span>
+                        <span>
+                            📍 My Reports{" "}
+                            <strong>({reports.length})</strong>
+                        </span>
+                    </>
+                )}
             </div>
         </div>
     );

@@ -13,6 +13,7 @@ from app.api.v1.social_media import router as social_router
 from app.api.v1.hazard_events import router as hazard_events_router
 from app.api.v1.news import router as news_router
 from app.api.v1.admin import router as admin_router
+from app.api.v1.map import router as map_router
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -30,3 +31,4 @@ api_router.include_router(social_router)
 api_router.include_router(hazard_events_router)
 api_router.include_router(news_router)
 api_router.include_router(admin_router)
+api_router.include_router(map_router)

@@ -136,6 +136,40 @@ async def migrate_phase2_report_columns(conn) -> None:
         await conn.execute(text(statement))
 
 
+async def migrate_phase5_map_spatial_indexes(conn) -> None:
+    if conn.dialect.name != "postgresql":
+        return
+
+    statements = [
+        "CREATE INDEX IF NOT EXISTS ix_map_hazard_reports_point_gist ON hazard_reports USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326))",
+        "CREATE INDEX IF NOT EXISTS ix_map_hazard_events_point_gist ON hazard_events USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326))",
+        "CREATE INDEX IF NOT EXISTS ix_map_predictions_point_gist ON predictions USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326))",
+        "CREATE INDEX IF NOT EXISTS ix_map_weather_point_gist ON weather_data USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326))",
+        "CREATE INDEX IF NOT EXISTS ix_map_alerts_point_gist ON alerts USING GIST (ST_SetSRID(ST_MakePoint(center_longitude, center_latitude), 4326))",
+    ]
+    for statement in statements:
+        await conn.execute(text(statement))
+
+
+async def migrate_phase6_social_media_retention(conn) -> None:
+    if conn.dialect.name != "postgresql":
+        return
+
+    statements = [
+        "ALTER TABLE social_media_posts ALTER COLUMN content DROP NOT NULL",
+        "ALTER TABLE social_media_posts ADD COLUMN IF NOT EXISTS source_url VARCHAR",
+        "ALTER TABLE social_media_posts ADD COLUMN IF NOT EXISTS relevance_score DOUBLE PRECISION NOT NULL DEFAULT 0",
+        "ALTER TABLE social_media_posts ADD COLUMN IF NOT EXISTS retention_expires_at TIMESTAMP WITHOUT TIME ZONE",
+        "ALTER TABLE social_media_posts ADD COLUMN IF NOT EXISTS content_purged_at TIMESTAMP WITHOUT TIME ZONE",
+        "UPDATE social_media_posts SET source_url = 'https://bsky.app/profile/' || split_part(substring(post_id from 6), '/', 1) || '/post/' || split_part(substring(post_id from 6), '/', 3) WHERE platform = 'Bluesky' AND post_id ~ '^at://[A-Za-z0-9:._-]+/app\\.bsky\\.feed\\.post/[A-Za-z0-9._~-]+$' AND source_url IS NULL",
+        "UPDATE social_media_posts SET retention_expires_at = created_at AT TIME ZONE 'UTC' + INTERVAL '30 days' WHERE retention_expires_at IS NULL",
+        "ALTER TABLE social_media_posts ALTER COLUMN retention_expires_at SET NOT NULL",
+        "CREATE INDEX IF NOT EXISTS ix_social_media_posts_retention_expires_at ON social_media_posts(retention_expires_at)",
+    ]
+    for statement in statements:
+        await conn.execute(text(statement))
+
+
 # ============================================================
 # DATABASE INITIALIZATION
 # ============================================================
@@ -187,6 +221,8 @@ async def init_db() -> None:
 
             await migrate_user_email_verification(conn)
             await migrate_phase2_report_columns(conn)
+            await migrate_phase5_map_spatial_indexes(conn)
+            await migrate_phase6_social_media_retention(conn)
 
         logger.info(
             "Database initialization completed successfully."

@@ -23,6 +23,7 @@ interface AdminDashboardProps {
     user: StoredUser;
     onLogout: () => void;
     onOpenModeratorDashboard: () => void;
+    onOpenCoastalMap?: () => void;
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -37,6 +38,7 @@ export default function AdminDashboard({
     user,
     onLogout,
     onOpenModeratorDashboard,
+    onOpenCoastalMap,
 }: AdminDashboardProps) {
     const [section, setSection] = useState<AdminSection>("accounts");
     const [users, setUsers] = useState<AdminUser[]>([]);
@@ -211,6 +213,15 @@ export default function AdminDashboard({
                         <span aria-hidden="true">↗</span>
                         Hazard review
                     </button>
+                    {onOpenCoastalMap && (
+                        <button
+                            className="admin-review-link"
+                            onClick={onOpenCoastalMap}
+                        >
+                            <span aria-hidden="true">◎</span>
+                            Coastal intelligence map
+                        </button>
+                    )}
                 </nav>
 
                 <div className="admin-operations-sidebar-footer">

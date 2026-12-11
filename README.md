@@ -215,7 +215,7 @@ fixed checkpoint coordinate to Open-Meteo—not the supplied citizen coordinates
 The response states the source, observation time, unavailable inputs filled by
 demo assumptions, and known limitations. Each individual hazard result and its
 input features are saved to the predictions table; the composite score is
-calculated for the response.
+calculated for the response and retained with each assessment for map display.
 
 The training scripts in `main_backend/ml/training/` generate synthetic data
 when no labeled CSV is supplied. Therefore, the current model outputs are
@@ -258,6 +258,95 @@ The backend currently creates SQLModel tables at startup; this repository does
 not contain an Alembic migration environment. New
 `monitoring_locations` and `report_verification_runs` tables are created by that
 existing startup initialization and do not alter existing tables.
+
+## Phase 5: coastal intelligence map
+
+The existing Leaflet map is reused in the citizen dashboard and is also
+available at `/coastal-map` for moderators, authorities, admins, and super
+admins. The map provides independent layers for citizen reports, correlated
+incidents, cyclone/coastal-flood/high-wave estimates, weather observations,
+active authorized alerts, and configured checkpoints. Overlapping markers are
+clustered; selecting an individual marker opens a detail panel. Pan/zoom and
+filter changes retrieve only the current viewport, and visible data refreshes
+every five minutes while the map is open.
+
+With no marker selected, the map side panel shows seven-day hazard trends,
+stored prediction-risk distribution, report hazard distribution, incident
+statistics, and recent activity. Selecting a marker replaces analytics with its
+details; **Back to analytics** restores the default view. The authenticated map
+endpoints are:
+
+```text
+GET /api/v1/map/layers?min_lat=18&max_lat=20&min_lon=72&max_lon=74
+GET /api/v1/map/analytics?min_lat=18&max_lat=20&min_lon=72&max_lon=74
+```
+
+The four viewport bounds are required. Optional filters are `hazard_type`,
+`status`, `severity`, `location_name`, `start_date`, `end_date`, and `limit`
+(1-100 results per layer) for map layers. Analytics use a separate fixed
+seven-calendar-day UTC window and the current map viewport. Hazard trend lines
+count stored citizen reports by category; verified `HazardEvent` records are
+shown as a separate series so a report is not presented as a confirmed
+incident. Hazard distribution uses reports, while the risk donut counts stored
+prediction assessments: `LOW` maps to Low, `MODERATE` to Medium, and `HIGH` or
+`EXTREME` to High. These are assessment-level counts, not unique coastal
+regions or observed incidents. Active alerts are counted as of the response
+time. The current report schema does not track a separate flagged state, so
+that statistic displays **Not tracked**, not a fabricated zero. Empty chart
+datasets display “Insufficient data for this analysis.” The frontend renders
+the charts with responsive SVG; no sample values or charting dependency are
+added.
+
+Oversized viewports are rejected. PostgreSQL uses
+the PostGIS `ST_Intersects` predicate together with the existing indexed
+latitude/longitude range predicates; SQLite tests use the range predicates.
+The response is role-aware: citizens receive their own reports and public
+verified reports, while report details and AI evidence are limited to the
+owner and authorized operational roles. Event review details are restricted to
+moderators, admins, and super admins. Alerts are included only when active,
+unexpired, and created by an authorized alert-issuer role.
+
+Map freshness is periodic, not a WebSocket live feed. Weather records do not
+currently persist a source field, so the map explicitly labels their source as
+unrecorded. Prediction markers show saved model output and observation
+provenance where available. The repository’s default training CSVs are
+generated synthetic samples; model artifact provenance is not recorded, and
+outputs are not calibrated forecasts or official warnings. This limitation is
+shown briefly in the risk assessment rather than as a large general warning
+panel. The configured coastal checkpoints are point locations, not official
+monitoring regions or coastal boundaries. No authoritative
+coastal-risk, flood, or evacuation boundary dataset is configured, so the map
+does not draw or imply such boundaries. No new tables are added. PostgreSQL
+startup creates non-destructive GiST expression indexes for the existing
+latitude/longitude fields; no rows are altered or removed.
+
+Manual map workflow:
+
+1. Sign in as a citizen, submit a report, and confirm it appears in the
+   viewport. The owner can see their submitted status; other citizens see the
+   report only after verification and receive a redacted marker.
+2. Verify a report through `/moderator/reports`, then refresh the map and
+   confirm the human-verification status and marker change.
+3. Generate an assessment through `/api/v1/predictions/multi-hazard` at a
+   location within the current map viewport. Refresh the map and inspect its
+   three hazard markers, source details, and fallback disclosure.
+4. As an authority or administrator, issue an alert through
+   `POST /api/v1/alerts/`; confirm its coverage circle is visible while the
+   alert is active and disappears after its expiry time.
+
+Focused checks:
+
+```powershell
+cd main_backend
+pytest tests/test_map_analytics.py tests/test_map_layers.py tests/test_predictions.py
+cd ..\frontend
+npm test -- --maxWorkers=1
+npm run build
+```
+
+The repository-backed audit of Phases 1–10, current limitations, dependencies,
+and future acceptance criteria is in
+[COASTALEYE_REMAINING_DEVELOPMENT_ROADMAP.md](./COASTALEYE_REMAINING_DEVELOPMENT_ROADMAP.md).
 
 ## Docker Compose setup
 

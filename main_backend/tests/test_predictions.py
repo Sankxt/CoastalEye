@@ -1,3 +1,4 @@
+import json
 import pytest
 from httpx import AsyncClient
 from unittest.mock import AsyncMock
@@ -38,6 +39,11 @@ async def test_multi_hazard_predictions_are_saved_with_data_quality(
         HazardType.COASTAL_FLOOD,
         HazardType.HIGH_WAVE,
     }
+    for record in records:
+        features = json.loads(record.features_json)
+        assert features["composite_risk_score"] == data["composite_risk_score"]
+        assert features["overall_risk_level"] == data["overall_risk_level"]
+        assert features["limitations"]
 
 
 @pytest.mark.asyncio

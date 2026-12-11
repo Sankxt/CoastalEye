@@ -29,6 +29,7 @@ async def setup_test_db():
 
     async with test_engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.drop_all)
+    await test_engine.dispose()
 
 
 @pytest.fixture

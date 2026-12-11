@@ -60,7 +60,7 @@ describe("MultiHazardPredictionCard", () => {
         vi.clearAllMocks();
     });
 
-    it("loads and presents estimates with data-source limitations", async () => {
+    it("loads estimates and keeps the model data disclosure concise", async () => {
         vi.mocked(getMultiHazardPrediction).mockResolvedValue(mockPrediction);
         const user = userEvent.setup();
         render(<MultiHazardPredictionCard latitude={18.92} longitude={72.83} />);
@@ -76,10 +76,9 @@ describe("MultiHazardPredictionCard", () => {
         expect(await screen.findByText("43.8/100")).toBeTruthy();
         expect(screen.getByText(/Mumbai Port/)).toBeTruthy();
         expect(screen.getByText(/Assumed inputs:.*tide level/)).toBeTruthy();
-        expect(screen.getByText("Prototype estimates only.")).toBeTruthy();
-        expect(
-            screen.getAllByText("Model estimates are not calibrated probabilities.").length,
-        ).toBe(2);
+        expect(screen.getByText(/generated synthetic samples/)).toBeTruthy();
+        expect(screen.queryByText("Prototype estimates only.")).toBeNull();
+        expect(screen.queryByText("Limitations and interpretation")).toBeNull();
     });
 
     it("shows a clear error if the prediction request fails", async () => {

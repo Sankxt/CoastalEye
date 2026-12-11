@@ -10,7 +10,7 @@ import {
 import type { HazardEvent } from "../types/hazardEvent";
 import "./CitizenDashboard.css";
 import ReportHazard from "./ReportHazard";
-import HazardMap from "./HazardMap";
+import CoastalMapDashboard from "./CoastalMapDashboard";
 import MultiHazardPredictionCard from "./MultiHazardPredictionCard";
 
 interface CitizenDashboardProps {
@@ -900,10 +900,7 @@ export default function CitizenDashboard({
                     ================================================== */}
 
                 <section className="citizen-alert-section">
-                    <HazardMap
-                        hazards={events}
-                        reports={myReports}
-                    />
+                    <CoastalMapDashboard userRole={user.role} />
                 </section>
 
                 {/* ==================================================

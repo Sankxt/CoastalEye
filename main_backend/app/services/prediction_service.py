@@ -307,6 +307,9 @@ class PredictionService:
             "data_source": data_source,
             "used_fallback_inputs": sorted(set(used_fallback_inputs)),
             "model_training_data": "SYNTHETIC_BY_DEFAULT_UNVERIFIED_ARTIFACT",
+            "limitations": limitations,
+            "composite_risk_score": composite_score,
+            "overall_risk_level": overall_risk.value,
             "weather_observation_timestamp": (
                 observation_timestamp.isoformat()
                 if observation_timestamp

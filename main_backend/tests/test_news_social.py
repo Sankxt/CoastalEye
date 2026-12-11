@@ -1,11 +1,18 @@
+from datetime import datetime, timezone
+
 import pytest
 from httpx import AsyncClient
 from app.core.security import get_password_hash
+from app.collectors.bluesky_collector import BlueskyCollector
 from app.models.role import UserRole
 from app.models.user import User
 
 @pytest.mark.asyncio
-async def test_news_and_social_ingest(client: AsyncClient, async_session):
+async def test_news_and_social_ingest(
+    client: AsyncClient,
+    async_session,
+    monkeypatch,
+):
     # Test News Ingest with NLP
     news_payload = {
         "title": "Severe Cyclone Warning Issued for Ratnagiri and Konkan coast",
@@ -22,11 +29,32 @@ async def test_news_and_social_ingest(client: AsyncClient, async_session):
 
     # Test Social Media Post Ingest with NLP
     social_payload = {
-        "platform": "Twitter/X",
-        "post_id": "tweet_9999",
+        "platform": "Bluesky",
+        "post_id": "at://did:plc:coastaleye/app.bsky.feed.post/test-9999",
         "author": "@mumbairains",
         "content": "Extreme high waves and flooding reported near Mumbai coastline!"
     }
+
+    async def get_verified_post(self, post_uri):
+        return {
+            "platform": "Bluesky",
+            "post_id": post_uri,
+            "author": social_payload["author"],
+            "content": social_payload["content"],
+            "post_timestamp": datetime.now(timezone.utc),
+        }
+
+    monkeypatch.setattr(
+        BlueskyCollector,
+        "get_post",
+        get_verified_post,
+    )
+
+    unauthorized_posts = await client.get(
+        "/api/v1/social-media/posts"
+    )
+    assert unauthorized_posts.status_code == 401
+
     moderator = User(
         email="social-moderator@coastaleye.org",
         hashed_password=get_password_hash("Password123!"),
@@ -51,3 +79,7 @@ async def test_news_and_social_ingest(client: AsyncClient, async_session):
     social_data = social_res.json()
     assert social_data["detected_hazard"] == "HIGH_WAVE"
     assert social_data["extracted_location"] == "Mumbai"
+    assert social_data["source_url"] == (
+        "https://bsky.app/profile/did:plc:coastaleye/post/test-9999"
+    )
+    assert 0.0 < social_data["relevance_score"] <= 1.0

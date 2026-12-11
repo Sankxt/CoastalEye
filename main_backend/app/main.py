@@ -1,5 +1,6 @@
 import os
 import sys
+import logging
 
 # ============================================================
 # PROJECT ROOT
@@ -38,6 +39,7 @@ from fastapi.staticfiles import (
 )
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 
 from app.core.config import (
@@ -49,9 +51,12 @@ from app.core.logging import (
 )
 
 from app.core.database import (
+    async_session_maker,
+    close_db,
     engine,
     init_db,
 )
+from app.services.social_media_service import SocialMediaService
 
 from app.core.exceptions import (
     DomainException,
@@ -70,6 +75,7 @@ from app.websocket.hazard_socket import (
 # ============================================================
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -111,6 +117,23 @@ REPORT_UPLOAD_DIR = os.path.join(
 # ============================================================
 
 
+async def purge_expired_social_media_content() -> None:
+    async with async_session_maker() as session:
+        service = SocialMediaService(session)
+        total_purged = 0
+        while True:
+            batch_purged = await service.purge_expired_content()
+            total_purged += batch_purged
+            if batch_purged < 500:
+                break
+
+    if total_purged:
+        logger.info(
+            "Purged expired social-media text and author data",
+            extra={"purged_posts": total_purged},
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
@@ -129,14 +152,24 @@ async def lifespan(app: FastAPI):
     # Initialize database
     await init_db()
 
-    yield
+    await purge_expired_social_media_content()
+    retention_scheduler = AsyncIOScheduler(timezone="UTC")
+    retention_scheduler.add_job(
+        purge_expired_social_media_content,
+        "interval",
+        days=1,
+        id="social-media-retention",
+        coalesce=True,
+        max_instances=1,
+    )
+    retention_scheduler.start()
 
-    # --------------------------------------------------------
-    # Shutdown
-    # --------------------------------------------------------
-    #
-    # Add shutdown cleanup here later if required.
-    #
+    try:
+        yield
+    finally:
+        retention_scheduler.shutdown(wait=False)
+        await close_db()
+
 
 
 # ============================================================

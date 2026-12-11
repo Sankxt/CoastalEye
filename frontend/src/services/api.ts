@@ -707,6 +707,192 @@ export function getMultiHazardPrediction(
     );
 }
 
+export interface MapViewport {
+    min_lat: number;
+    max_lat: number;
+    min_lon: number;
+    max_lon: number;
+}
+
+export interface MapFilters {
+    hazard_type?: string;
+    status?: string;
+    severity?: string;
+    location_name?: string;
+    start_date?: string;
+    end_date?: string;
+    limit?: number;
+}
+
+export interface MapReport {
+    id: number;
+    report_number: string;
+    title: string | null;
+    hazard_type: string;
+    severity: string;
+    latitude: number;
+    longitude: number;
+    location_name: string | null;
+    status: string;
+    created_at: string;
+    description: string | null;
+    ai_confidence_score: number | null;
+    can_view_details: boolean;
+}
+
+export interface MapIncident {
+    id: number;
+    title: string;
+    hazard_type: string;
+    severity: string;
+    latitude: number;
+    longitude: number;
+    location_name: string | null;
+    status: string;
+    description: string | null;
+    confidence_score: number | null;
+    source_count: number;
+    created_at: string;
+    last_updated: string;
+}
+
+export interface MapPrediction {
+    id: number;
+    hazard_type: string;
+    latitude: number;
+    longitude: number;
+    location_name: string | null;
+    probability: number;
+    risk_level: string;
+    composite_risk_score: number | null;
+    overall_risk_level: string | null;
+    model_name: string;
+    model_version: string;
+    timestamp: string;
+    data_source: string | null;
+    weather_observation_timestamp: string | null;
+    ocean_observation_timestamp: string | null;
+    used_fallback_inputs: string[];
+    limitations: string[];
+    explanation: Record<string, unknown>;
+}
+
+export interface MapWeatherObservation {
+    id: number;
+    latitude: number;
+    longitude: number;
+    location_name: string | null;
+    timestamp: string;
+    source: string;
+    temperature: number | null;
+    humidity: number | null;
+    pressure: number | null;
+    wind_speed: number | null;
+    wind_direction: number | null;
+    rainfall: number | null;
+    wave_height: number | null;
+    wave_period: number | null;
+    tide_level: number | null;
+}
+
+export interface MapAlert {
+    id: number;
+    title: string;
+    description: string;
+    hazard_type: string;
+    severity: string;
+    center_latitude: number;
+    center_longitude: number;
+    radius_km: number;
+    target_region_name: string | null;
+    issuer_role: string;
+    created_at: string;
+    expires_at: string | null;
+}
+
+export interface MapCheckpoint {
+    name: string;
+    latitude: number;
+    longitude: number;
+    source: string;
+}
+
+export interface MapLayers {
+    generated_at: string;
+    reports: MapReport[];
+    incidents: MapIncident[];
+    predictions: MapPrediction[];
+    weather_observations: MapWeatherObservation[];
+    alerts: MapAlert[];
+    checkpoints: MapCheckpoint[];
+}
+
+export interface MapAnalyticsTrendDay {
+    date: string;
+    coastal_flood_reports: number;
+    high_wave_reports: number;
+    cyclone_reports: number;
+    coastal_erosion_reports: number;
+    verified_incidents: number;
+}
+
+export interface MapAnalytics {
+    generated_at: string;
+    range_start: string;
+    range_end: string;
+    trends: MapAnalyticsTrendDay[];
+    risk_distribution: {
+        low: number;
+        medium: number;
+        high: number;
+        total: number;
+    };
+    hazard_distribution: Array<{
+        hazard_type: string;
+        count: number;
+    }>;
+    statistics: {
+        total_reports: number;
+        verified_incidents: number;
+        pending_reports: number;
+        flagged_reports: number | null;
+        active_alerts: number;
+    };
+    recent_activity: Array<{
+        id: string;
+        source_type: "report" | "incident";
+        hazard_type: string;
+        location_name: string | null;
+        occurred_at: string;
+        verification_status: string;
+        severity: string | null;
+    }>;
+    flagged_reports_available: boolean;
+}
+
+export function getMapLayers(
+    viewport: MapViewport,
+    filters: MapFilters = {},
+): Promise<MapLayers> {
+    const query = new URLSearchParams();
+    Object.entries({ ...viewport, ...filters }).forEach(([key, value]) => {
+        if (value !== undefined && value !== "") {
+            query.set(key, String(value));
+        }
+    });
+    return request<MapLayers>(`/map/layers?${query.toString()}`);
+}
+
+export function getMapAnalytics(
+    viewport: MapViewport,
+): Promise<MapAnalytics> {
+    const query = new URLSearchParams();
+    Object.entries(viewport).forEach(([key, value]) => {
+        query.set(key, String(value));
+    });
+    return request<MapAnalytics>(`/map/analytics?${query.toString()}`);
+}
+
 export async function getSystemHealth(): Promise<SystemHealth> {
     let response: Response;
     try {

@@ -1,7 +1,15 @@
 from datetime import datetime, timezone, timedelta
+from math import ceil
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from atproto.exceptions import (
+    BadRequestError,
+    InvokeTimeoutError,
+    NetworkError,
+    RateLimitExceededError,
+    UnauthorizedError,
+)
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +25,12 @@ from app.schemas.social_media import (
 from app.models.role import HazardType, UserRole
 from app.api.deps import require_roles
 
-from app.collectors.bluesky_collector import BlueskyCollector
+from app.collectors.bluesky_collector import (
+    BlueskyCollector,
+    BlueskyConfigurationError,
+    BlueskyPostNotFound,
+    BlueskyResponseError,
+)
 
 
 router = APIRouter(
@@ -37,6 +50,56 @@ router = APIRouter(
 # analysis, but they are not returned by the live Bluesky
 # search endpoint.
 SOCIAL_POST_MAX_AGE_HOURS = 48
+
+
+def _bluesky_http_error(error: Exception) -> HTTPException:
+    if isinstance(error, RateLimitExceededError):
+        retry_after = error.retry_after
+        if retry_after is None and error.reset_at is not None:
+            retry_after = max(
+                0.0,
+                (error.reset_at - datetime.now(timezone.utc)).total_seconds(),
+            )
+        headers = {}
+        if retry_after is not None:
+            headers["Retry-After"] = str(max(1, ceil(retry_after)))
+        return HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bluesky rate limit reached. Retry after the indicated delay.",
+            headers=headers,
+        )
+
+    if isinstance(error, BlueskyPostNotFound):
+        return HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The Bluesky post is unavailable or has been deleted.",
+        )
+
+    if isinstance(error, BadRequestError):
+        return HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Bluesky rejected the post identifier.",
+        )
+
+    if isinstance(error, InvokeTimeoutError):
+        return HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Bluesky did not respond before the request timed out.",
+        )
+
+    if isinstance(error, (BlueskyConfigurationError, UnauthorizedError)):
+        return HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Bluesky integration is not configured or authorized.",
+        )
+
+    if isinstance(error, (NetworkError, BlueskyResponseError)):
+        return HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Bluesky returned an unavailable or invalid response.",
+        )
+
+    raise TypeError("Unsupported Bluesky error type.")
 
 
 # ============================================================
@@ -125,8 +188,51 @@ async def ingest_social_post(
     """
 
     service = SocialMediaService(session)
+    existing_post = await service.get_existing_post(
+        platform=post_in.platform,
+        post_id=post_in.post_id,
+    )
+    if existing_post is not None:
+        return existing_post
 
-    return await service.ingest_post(post_in)
+    collector = BlueskyCollector()
+    try:
+        verified_post = await collector.get_post(post_in.post_id)
+    except (
+        InvokeTimeoutError,
+        BadRequestError,
+        NetworkError,
+        RateLimitExceededError,
+        UnauthorizedError,
+        BlueskyConfigurationError,
+        BlueskyPostNotFound,
+        BlueskyResponseError,
+    ) as exc:
+        raise _bluesky_http_error(exc) from exc
+    finally:
+        await collector.close()
+
+    if (
+        post_in.content != verified_post["content"]
+        or (
+            post_in.author is not None
+            and post_in.author != verified_post["author"]
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Submitted post text or author does not match Bluesky.",
+        )
+
+    verified_input = SocialMediaIngest(
+        platform="Bluesky",
+        post_id=verified_post["post_id"],
+        author=verified_post["author"],
+        content=verified_post["content"],
+        post_timestamp=verified_post["post_timestamp"],
+    )
+
+    return await service.ingest_post(verified_input)
 
 
 # ============================================================
@@ -136,6 +242,11 @@ async def ingest_social_post(
 @router.get(
     "/posts",
     response_model=List[SocialMediaPostRead],
+    dependencies=[Depends(require_roles([
+        UserRole.MODERATOR,
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    ]))],
 )
 async def list_social_posts(
     hazard_type: Optional[HazardType] = None,
@@ -171,12 +282,13 @@ async def search_bluesky_posts(
     q: str = Query(
         ...,
         min_length=1,
+        max_length=100,
         description="Bluesky search keyword",
     ),
     limit: int = Query(
         10,
         gt=0,
-        le=100,
+        le=25,
     ),
     session: AsyncSession = Depends(get_session),
 ):
@@ -206,9 +318,11 @@ async def search_bluesky_posts(
         PostgreSQL
     """
 
-    # --------------------------------------------------------
-    # Create Bluesky collector
-    # --------------------------------------------------------
+    if not q.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Bluesky search query cannot be blank.",
+        )
 
     collector = BlueskyCollector()
 
@@ -216,10 +330,23 @@ async def search_bluesky_posts(
     # Search Bluesky
     # --------------------------------------------------------
 
-    bluesky_posts = await collector.search_posts(
-        query=q,
-        limit=limit,
-    )
+    try:
+        bluesky_posts = await collector.search_posts(
+            query=q,
+            limit=limit,
+        )
+    except (
+        InvokeTimeoutError,
+        BadRequestError,
+        NetworkError,
+        RateLimitExceededError,
+        UnauthorizedError,
+        BlueskyConfigurationError,
+        BlueskyResponseError,
+    ) as exc:
+        raise _bluesky_http_error(exc) from exc
+    finally:
+        await collector.close()
 
     # --------------------------------------------------------
     # Existing CoastalEye service

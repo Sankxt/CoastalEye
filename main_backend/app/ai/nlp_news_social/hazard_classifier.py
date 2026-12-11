@@ -1142,3 +1142,33 @@ def classify_hazard_text(
     )
 
     return scored_candidates[0][1]
+
+
+def score_hazard_relevance(
+    text: str,
+    hazard_type: Optional[HazardType],
+) -> float:
+    """Return a rule-based evidence score; this is not a probability."""
+    if not text or hazard_type is None:
+        return 0.0
+
+    clean_text = " ".join(text.lower().split())
+    matching_keywords = _find_matching_hazard_keywords(
+        clean_text,
+        HAZARD_KEYWORDS[hazard_type],
+    )
+    if not matching_keywords:
+        return 0.0
+
+    score = len(matching_keywords) * 2
+    if _has_hazard_specific_active_context(clean_text, hazard_type):
+        score += 10
+    if _is_current_report(clean_text, hazard_type):
+        score += 5
+    if any(
+        _contains_keyword(clean_text, keyword)
+        for keyword in ("warning", "advisory", "alert")
+    ):
+        score += 5
+
+    return round(min(score / 20, 1.0), 3)

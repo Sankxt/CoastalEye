@@ -167,6 +167,7 @@ async def test_social_post_correlates_with_existing_event(async_session):
         sentiment_score=-0.7,
         urgency_score=0.9,
         severity=SeverityLevel.HIGH,
+        relevance_score=0.9,
     )
 
     social_post = await social_repo.save_post(social_post)
@@ -181,3 +182,4 @@ async def test_social_post_correlates_with_existing_event(async_session):
 
     # Multiple sources should increase the event confidence.
     assert second_event.confidence_score > 0.8
+    assert second_event.status == "DETECTED"

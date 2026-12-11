@@ -7,6 +7,7 @@ import CitizenDashboard from "./components/CitizenDashboard";
 import AdminDashboard from "./components/AdminDashboard";
 import SuperAdminDashboard from "./components/SuperAdminDashboard";
 import ModeratorReportReview from "./components/ModeratorReportReview";
+import CoastalMapDashboard from "./components/CoastalMapDashboard";
 
 import {
   API_BASE_URL,
@@ -42,6 +43,9 @@ function getDashboardPath(role: string): string {
   }
   if (role === "ADMIN") {
     return "/administrator";
+  }
+  if (role === "AUTHORITY") {
+    return "/coastal-map";
   }
   return "/moderator";
 }
@@ -626,7 +630,8 @@ function App() {
     currentUser.role === "SUPER_ADMIN" &&
     location.pathname !== "/admin" &&
     location.pathname !== "/moderator" &&
-    location.pathname !== "/moderator/reports"
+    location.pathname !== "/moderator/reports" &&
+    location.pathname !== "/coastal-map"
   ) {
     return <Navigate to="/admin" replace />;
   }
@@ -635,7 +640,8 @@ function App() {
     currentUser.role === "ADMIN" &&
     location.pathname !== "/administrator" &&
     location.pathname !== "/moderator" &&
-    location.pathname !== "/moderator/reports"
+    location.pathname !== "/moderator/reports" &&
+    location.pathname !== "/coastal-map"
   ) {
     return <Navigate to="/administrator" replace />;
   }
@@ -661,6 +667,26 @@ function App() {
     return <Navigate to={getDashboardPath(currentUser.role)} replace />;
   }
 
+  if (location.pathname === "/coastal-map") {
+    const mapRoles = [
+      "CITIZEN",
+      "MODERATOR",
+      "AUTHORITY",
+      "ADMIN",
+      "SUPER_ADMIN",
+    ];
+    if (!mapRoles.includes(currentUser.role)) {
+      return <Navigate to={getDashboardPath(currentUser.role)} replace />;
+    }
+    return (
+      <CoastalMapDashboard
+        userRole={currentUser.role}
+        onBack={() => navigate(getDashboardPath(currentUser.role))}
+        onOpenReportReview={() => navigate("/moderator/reports")}
+      />
+    );
+  }
+
   const moderatorRoles = [
     "MODERATOR",
     "ADMIN",
@@ -681,6 +707,7 @@ function App() {
         user={currentUser}
         onLogout={handleLogout}
         onOpenModeratorDashboard={() => navigate("/moderator")}
+        onOpenCoastalMap={() => navigate("/coastal-map")}
       />
     );
   }
@@ -694,6 +721,7 @@ function App() {
         user={currentUser}
         onLogout={handleLogout}
         onOpenModeratorDashboard={() => navigate("/moderator")}
+        onOpenCoastalMap={() => navigate("/coastal-map")}
       />
     );
   }
@@ -721,6 +749,18 @@ function App() {
     return (
       <CitizenDashboard
         user={currentUser}
+      />
+    );
+  }
+
+  if (
+    location.pathname === "/moderator/reports" &&
+    currentUser.role === "AUTHORITY"
+  ) {
+    return (
+      <ModeratorReportReview
+        onBack={() => navigate("/coastal-map")}
+        onLogout={handleLogout}
       />
     );
   }
@@ -878,6 +918,14 @@ function App() {
             <span>▣</span>
             Citizen Reports
             <small className="nav-count subtle-count">Review</small>
+          </button>
+
+          <button
+            className="nav-item"
+            onClick={() => navigate("/coastal-map")}
+          >
+            <span>🌐</span>
+            Coastal intelligence map
           </button>
 
           <button

@@ -19,6 +19,14 @@ vi.mock("./auth/AuthContext", () => ({
     }),
 }));
 
+vi.mock("./components/CoastalMapDashboard", async () => {
+    const React = await import("react");
+    return {
+        default: ({ userRole }: { userRole: string }) =>
+            React.createElement("h1", null, `Map dashboard: ${userRole}`),
+    };
+});
+
 describe("role-based dashboards", () => {
     afterEach(() => {
         cleanup();
@@ -95,5 +103,16 @@ describe("role-based dashboards", () => {
         expect(screen.queryByRole("heading", {
             name: "Citizen Report Verification",
         })).toBeNull();
+    });
+
+    it("routes authority accounts to the role-aware coastal map", async () => {
+        authState.role = "AUTHORITY";
+        render(
+            <MemoryRouter initialEntries={["/"]}>
+                <App />
+            </MemoryRouter>,
+        );
+
+        expect(await screen.findByText("Map dashboard: AUTHORITY")).toBeTruthy();
     });
 });
