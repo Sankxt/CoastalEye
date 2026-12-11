@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { login } from "../services/api";
+import { validateEmailDomain } from "../utils/emailValidation";
 
 interface LoginProps {
     onLogin: (user: {
@@ -22,6 +23,11 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
         event.preventDefault();
 
         setError("");
+        const emailValidationError = validateEmailDomain(email);
+        if (emailValidationError) {
+            setError(emailValidationError);
+            return;
+        }
         setLoading(true);
 
         try {

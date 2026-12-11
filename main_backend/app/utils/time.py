@@ -7,6 +7,11 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def utc_now_naive() -> datetime:
+    """Return UTC time as a naive datetime for legacy timestamp columns."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def ensure_utc(dt: datetime) -> datetime:
     """Ensure a datetime is timezone-aware and normalized to UTC."""
     if dt.tzinfo is None or dt.utcoffset() is None:

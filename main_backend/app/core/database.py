@@ -84,6 +84,58 @@ async def migrate_user_email_verification(conn) -> None:
     )
 
 
+async def migrate_phase2_report_columns(conn) -> None:
+    if conn.dialect.name != "postgresql":
+        return
+
+    statements = [
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'PENDING'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'SUBMITTED'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'PROCESSING'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'AI_PROCESSING'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'PENDING_VERIFICATION'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'UNDER_REVIEW'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'VERIFIED'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'NEEDS_HUMAN_REVIEW'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'REJECTED'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'RESOLVED'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'CANCELLED'",
+        "ALTER TYPE reportstatus ADD VALUE IF NOT EXISTS 'EXPIRED'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'CYCLONE'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'COASTAL_FLOOD'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'HIGH_WAVE'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'COASTAL_EROSION'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'SEA_WATER_INTRUSION'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'INFRASTRUCTURE_DAMAGE'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'COASTAL_POLLUTION'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'COASTAL_LANDSLIDE'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'HIGH_TIDE'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'ROUGH_SEA'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'OIL_SPILL'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'FLOATING_DEBRIS'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'STRONG_WINDS'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'STORM_SURGE'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'TSUNAMI'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'EROSION'",
+        "ALTER TYPE hazardtype ADD VALUE IF NOT EXISTS 'OTHER'",
+        "ALTER TABLE hazard_reports ADD COLUMN IF NOT EXISTS report_number VARCHAR UNIQUE",
+        "ALTER TABLE hazard_reports ADD COLUMN IF NOT EXISTS title VARCHAR NOT NULL DEFAULT ''",
+        "ALTER TABLE hazard_reports ADD COLUMN IF NOT EXISTS location_accuracy DOUBLE PRECISION",
+        "ALTER TABLE hazard_reports ADD COLUMN IF NOT EXISTS incident_datetime TIMESTAMP WITHOUT TIME ZONE",
+        "ALTER TABLE hazard_reports ALTER COLUMN incident_datetime TYPE TIMESTAMP WITHOUT TIME ZONE USING incident_datetime AT TIME ZONE 'UTC'",
+        "UPDATE hazard_reports SET report_number = 'CE-' || to_char(created_at, 'YYYYMMDD') || '-' || lpad(id::text, 8, '0') WHERE report_number IS NULL OR report_number = ''",
+        "ALTER TABLE report_media ADD COLUMN IF NOT EXISTS storage_key VARCHAR NOT NULL DEFAULT ''",
+        "ALTER TABLE report_media ADD COLUMN IF NOT EXISTS original_filename VARCHAR NOT NULL DEFAULT ''",
+        "ALTER TABLE report_media ADD COLUMN IF NOT EXISTS mime_type VARCHAR NOT NULL DEFAULT ''",
+        "ALTER TABLE report_media ADD COLUMN IF NOT EXISTS file_size INTEGER NOT NULL DEFAULT 0",
+        "CREATE INDEX IF NOT EXISTS ix_hazard_reports_report_number ON hazard_reports(report_number)",
+        "CREATE INDEX IF NOT EXISTS ix_hazard_reports_location ON hazard_reports(latitude, longitude)",
+        "CREATE INDEX IF NOT EXISTS ix_hazard_reports_created_status ON hazard_reports(created_at, status)",
+    ]
+    for statement in statements:
+        await conn.execute(text(statement))
+
+
 # ============================================================
 # DATABASE INITIALIZATION
 # ============================================================
@@ -134,6 +186,7 @@ async def init_db() -> None:
             # ------------------------------------------------
 
             await migrate_user_email_verification(conn)
+            await migrate_phase2_report_columns(conn)
 
         logger.info(
             "Database initialization completed successfully."

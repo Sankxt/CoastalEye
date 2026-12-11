@@ -2,6 +2,7 @@ from app.models.role import UserRole, HazardType, SeverityLevel, ReportStatus, R
 from app.models.user import User, UserBase
 from app.models.hazard_report import HazardReport
 from app.models.report_media import ReportMedia
+from app.models.report_verification_run import ReportVerificationRun
 from app.models.weather import WeatherData
 from app.models.ocean import OceanData
 from app.models.cyclone import CycloneTrack
@@ -27,6 +28,7 @@ __all__ = [
     "UserBase",
     "HazardReport",
     "ReportMedia",
+    "ReportVerificationRun",
     "WeatherData",
     "OceanData",
     "CycloneTrack",

@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select, desc
 from app.models.user import User
 from app.models.role import UserRole
-from app.utils.time import utc_now
+from app.utils.time import utc_now_naive
 
 class UserRepository:
     def __init__(self, session: AsyncSession):
@@ -11,6 +11,16 @@ class UserRepository:
 
     async def get_by_id(self, user_id: int) -> Optional[User]:
         statement = select(User).where(User.id == user_id)
+        result = await self.session.execute(statement)
+        return result.scalar_one_or_none()
+
+    async def get_by_id_for_update(self, user_id: int) -> Optional[User]:
+        statement = (
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         result = await self.session.execute(statement)
         return result.scalar_one_or_none()
 
@@ -32,7 +42,7 @@ class UserRepository:
         return user
 
     async def update(self, user: User) -> User:
-        user.updated_at = utc_now()
+        user.updated_at = utc_now_naive()
         self.session.add(user)
         await self.session.commit()
         await self.session.refresh(user)

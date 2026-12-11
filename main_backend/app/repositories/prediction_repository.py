@@ -16,6 +16,14 @@ class PredictionRepository:
         await self.session.refresh(record)
         return record
 
+    async def save_predictions(
+        self,
+        records: List[PredictionRecord],
+    ) -> List[PredictionRecord]:
+        self.session.add_all(records)
+        await self.session.commit()
+        return records
+
     async def get_latest_predictions(
         self, 
         hazard_type: Optional[HazardType] = None, 

@@ -142,9 +142,10 @@ class HazardEventRepository:
         """
         Find events of the same hazard type in the requested time window.
 
-        Datetimes are normalized to timezone-aware UTC before comparisons
-        and SQL execution. radius_km is accepted for compatibility with
-        callers; the query uses the existing coordinate bounding box.
+        Datetimes are compared and bound as UTC-naive values to match the
+        database's timestamp-without-time-zone columns. radius_km is accepted
+        for compatibility with callers; the query uses the existing
+        coordinate bounding box.
         """
         if not -90 <= latitude <= 90:
             raise ValueError("Latitude must be between -90 and 90")
@@ -152,8 +153,8 @@ class HazardEventRepository:
         if not -180 <= longitude <= 180:
             raise ValueError("Longitude must be between -180 and 180")
 
-        time_from = ensure_utc(time_from)
-        time_to = ensure_utc(time_to)
+        time_from = ensure_utc(time_from).replace(tzinfo=None)
+        time_to = ensure_utc(time_to).replace(tzinfo=None)
 
         if time_from > time_to:
             raise ValueError("time_from must not be after time_to")

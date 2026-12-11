@@ -7,6 +7,7 @@ from app.schemas.alert import AlertCreate, AlertRead
 from app.models.user import User
 from app.models.role import UserRole
 from app.api.deps import get_current_user, require_roles
+from app.repositories.alert_repository import AlertRepository
 
 router = APIRouter(prefix="/alerts", tags=["Emergency Alerts"])
 
@@ -19,6 +20,28 @@ async def broadcast_emergency_alert(
     """Issue and broadcast an emergency alert to target region (Authority Only)."""
     service = AlertService(session)
     return await service.issue_alert(current_user.id, alert_in)
+
+
+@router.get(
+    "/management",
+    response_model=List[AlertRead],
+    dependencies=[
+        Depends(
+            require_roles(
+                [
+                    UserRole.ADMIN,
+                    UserRole.AUTHORITY,
+                    UserRole.SUPER_ADMIN,
+                ]
+            )
+        )
+    ],
+)
+async def list_alerts_for_operations(
+    session: AsyncSession = Depends(get_session),
+):
+    """List active alerts for authenticated operational roles."""
+    return await AlertRepository(session).get_active_alerts()
 
 @router.get("/active", response_model=List[AlertRead])
 async def list_active_alerts(

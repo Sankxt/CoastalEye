@@ -11,6 +11,7 @@ import type { HazardEvent } from "../types/hazardEvent";
 import "./CitizenDashboard.css";
 import ReportHazard from "./ReportHazard";
 import HazardMap from "./HazardMap";
+import MultiHazardPredictionCard from "./MultiHazardPredictionCard";
 
 interface CitizenDashboardProps {
     user: {
@@ -49,6 +50,13 @@ interface CitizenReport {
     weather_validated: boolean;
     coins_rewarded: number;
     moderator_notes: string | null;
+    verification_processing_status?: string | null;
+    verification_result?: {
+        assessment_score?: number | null;
+        assessment_category?: string;
+        recommendation?: string;
+        score_label?: string;
+    } | null;
     created_at: string;
     updated_at: string | null;
     media: ReportMedia[];
@@ -132,6 +140,9 @@ function getReportStatusInfo(status: string): ReportStatusInfo {
                 rejected: false,
             };
 
+        case "PROCESSING":
+        case "AI_PROCESSING":
+        case "PENDING_VERIFICATION":
         case "DETECTED":
             return {
                 label: "Processing",
@@ -783,8 +794,9 @@ export default function CitizenDashboard({
                         Save Monitoring Point
                     </button>
                     <p>
-                        Your precise location is private to your account and is
-                        used only to filter your alerts.
+                        Your saved location is used for nearby alerts and risk
+                        estimates. Weather refreshes use a fixed coastal
+                        checkpoint, not your exact coordinates.
                     </p>
                 </form>
 
@@ -875,6 +887,13 @@ export default function CitizenDashboard({
                     </div>
 
                 </section>
+
+                {location && (
+                    <MultiHazardPredictionCard
+                        latitude={location.latitude}
+                        longitude={location.longitude}
+                    />
+                )}
 
                 {/* ==================================================
                     LIVE HAZARD MAP
@@ -1452,18 +1471,13 @@ export default function CitizenDashboard({
                                                 }
                                             </span>
 
-                                            {report.ai_confidence_score !== null &&
-                                                report.ai_confidence_score !==
-                                                undefined && (
+                                            {report.verification_result?.assessment_score != null && (
                                                     <span>
-                                                        🤖 AI confidence: {
-                                                            Math.round(
-                                                                report.ai_confidence_score *
-                                                                100
-                                                            )
-                                                        }%
+                                                        Evidence assessment: {
+                                                            report.verification_result.assessment_score
+                                                        }/100 (not a probability)
                                                     </span>
-                                                )}
+                                            )}
 
                                             {report.crowd_confidence_score !==
                                                 null &&

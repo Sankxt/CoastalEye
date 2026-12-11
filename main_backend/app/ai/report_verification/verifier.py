@@ -19,12 +19,17 @@ class ReportVerifierAI:
         weather_data: Optional[Dict[str, Any]],
         corroborating_reports_count: int,
         has_media: bool = False,
-        is_duplicate_media: bool = False
+        is_duplicate_media: bool = False,
+        is_reporter_verified: bool = True,
     ) -> Dict[str, Any]:
         base_confidence = 0.45
 
-        # 1. Reporter Trust Factor (-0.15 to +0.20)
-        trust_weight = ((user_trust_score - 50.0) / 50.0) * 0.20
+        # Unverified reporters receive no reputation-based confidence adjustment.
+        trust_weight = (
+            ((user_trust_score - 50.0) / 50.0) * 0.20
+            if is_reporter_verified
+            else 0.0
+        )
         confidence = base_confidence + trust_weight
 
         # 2. Weather Physical Plausibility Check

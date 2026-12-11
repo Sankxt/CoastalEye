@@ -1,7 +1,8 @@
 from typing import Optional
 from datetime import datetime
+from sqlalchemy import DateTime
 from sqlmodel import SQLModel, Field
-from app.utils.time import utc_now
+from app.utils.time import utc_now_naive
 
 class AuditLog(SQLModel, table=True):
     __tablename__ = "audit_logs"
@@ -17,4 +18,8 @@ class AuditLog(SQLModel, table=True):
     ip_address: Optional[str] = None
     user_agent: Optional[str] = None
     
-    created_at: datetime = Field(default_factory=utc_now, index=True)
+    created_at: datetime = Field(
+        default_factory=utc_now_naive,
+        index=True,
+        sa_type=DateTime(timezone=False),
+    )

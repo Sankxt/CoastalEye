@@ -17,6 +17,12 @@ const HAZARD_TYPES = [
     { value: "OIL_SPILL", label: "Oil Spill" },
     { value: "FLOATING_DEBRIS", label: "Floating Debris" },
     { value: "STRONG_WINDS", label: "Strong Winds" },
+    { value: "COASTAL_EROSION", label: "Coastal Erosion" },
+    { value: "SEA_WATER_INTRUSION", label: "Sea Water Intrusion" },
+    { value: "INFRASTRUCTURE_DAMAGE", label: "Infrastructure Damage" },
+    { value: "COASTAL_POLLUTION", label: "Beach or Coastal Pollution" },
+    { value: "COASTAL_LANDSLIDE", label: "Coastal Landslide" },
+    { value: "OTHER", label: "Other Coastal Hazard" },
 ];
 
 const SEVERITIES = [
@@ -95,15 +101,20 @@ export default function ReportHazard({
 }: ReportHazardProps) {
     const [hazardType, setHazardType] = useState("COASTAL_FLOOD");
     const [severity, setSeverity] = useState("MEDIUM");
+    const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
+    const [incidentDateTime, setIncidentDateTime] = useState("");
     const [latitude, setLatitude] = useState<number | null>(null);
     const [longitude, setLongitude] = useState<number | null>(null);
+    const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+    const [locationSource, setLocationSource] = useState<"GPS" | "MANUAL" | null>(null);
     const [locationName, setLocationName] = useState("");
 
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [filePreview, setFilePreview] = useState<string | null>(null);
 
     const [locationLoading, setLocationLoading] = useState(false);
+    const [locationMessage, setLocationMessage] = useState("");
     const [submitting, setSubmitting] = useState(false);
 
     const [success, setSuccess] = useState("");
@@ -116,9 +127,10 @@ export default function ReportHazard({
     // ---------------------------------------------------------
     const detectLocation = () => {
         setError("");
+        setLocationMessage("");
 
         if (!navigator.geolocation) {
-            setError("Geolocation is not supported by your browser.");
+            setLocationMessage("This browser does not support GPS. Enter the coordinates manually.");
             return;
         }
 
@@ -131,30 +143,31 @@ export default function ReportHazard({
 
                 setLatitude(lat);
                 setLongitude(lng);
+                setLocationAccuracy(position.coords.accuracy);
+                setLocationSource("GPS");
+                setLocationMessage("Location captured. Latitude and longitude have been filled in.");
 
                 setLocationLoading(false);
             },
             (locationError) => {
-                console.error("Location error:", locationError);
-
                 let message = "Unable to detect your location.";
 
                 if (locationError.code === 1) {
                     message =
-                        "Location permission was denied. Please allow location access in your browser.";
+                        "Location permission was denied. Allow location access in your browser, or enter coordinates manually.";
                 } else if (locationError.code === 2) {
-                    message = "Your location could not be determined.";
+                    message = "Your location could not be determined. Try again or enter coordinates manually.";
                 } else if (locationError.code === 3) {
-                    message = "Location request timed out. Please try again.";
+                    message = "Location request timed out. Try again or enter coordinates manually.";
                 }
 
-                setError(message);
+                setLocationMessage(message);
                 setLocationLoading(false);
             },
             {
                 enableHighAccuracy: true,
-                timeout: 10000,
-                maximumAge: 0,
+                timeout: 20000,
+                maximumAge: 60000,
             }
         );
     };
@@ -171,11 +184,15 @@ export default function ReportHazard({
             return;
         }
 
-        const isImage = file.type.startsWith("image/");
-        const isVideo = file.type.startsWith("video/");
-
-        if (!isImage && !isVideo) {
-            setError("Please select a valid image or video file.");
+        const supportedTypes = new Set([
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "video/mp4",
+            "video/webm",
+        ]);
+        if (!supportedTypes.has(file.type)) {
+            setError("Use JPEG, PNG, WebP, MP4, or WebM. AVIF files are not currently supported.");
 
             event.target.value = "";
             setSelectedFile(null);
@@ -184,11 +201,10 @@ export default function ReportHazard({
             return;
         }
 
-        // 20 MB maximum
-        const maxSize = 20 * 1024 * 1024;
+        const maxSize = 10 * 1024 * 1024;
 
         if (file.size > maxSize) {
-            setError("File size must be less than 20 MB.");
+            setError("File size must be 10 MB or less.");
 
             event.target.value = "";
             setSelectedFile(null);
@@ -236,13 +252,30 @@ export default function ReportHazard({
         setSuccess("");
 
         // Validation
+        if (title.trim().length < 3) {
+            setError("Please enter an incident title.");
+            return;
+        }
         if (!description.trim()) {
             setError("Please describe the hazard.");
             return;
         }
+        if (description.trim().length < 10) {
+            setError("The description must contain at least 10 characters.");
+            return;
+        }
 
-        if (latitude === null || longitude === null) {
-            setError("Please detect your GPS location before submitting.");
+        if (
+            latitude === null ||
+            longitude === null ||
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude) ||
+            latitude < -90 ||
+            latitude > 90 ||
+            longitude < -180 ||
+            longitude > 180
+        ) {
+            setError("Enter valid latitude and longitude coordinates, or capture your GPS location.");
             return;
         }
 
@@ -260,9 +293,9 @@ export default function ReportHazard({
             // STEP 1: CREATE HAZARD REPORT
             // =====================================================
 
-            const reportResponse = await fetch(
-                `${API_BASE_URL}/api/v1/reports`,
-                {
+            let reportResponse: Response;
+            try {
+                reportResponse = await fetch(`${API_BASE_URL}/api/v1/reports/`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -271,15 +304,27 @@ export default function ReportHazard({
                     body: JSON.stringify({
                         hazard_type: hazardType,
                         severity,
+                        title: title.trim(),
                         description: description.trim(),
+                        incident_datetime: incidentDateTime
+                            ? new Date(incidentDateTime).toISOString()
+                            : null,
                         latitude,
                         longitude,
                         location_name: locationName.trim() || null,
+                        location_accuracy: locationAccuracy,
                     }),
+                });
+            } catch (requestError) {
+                if (requestError instanceof TypeError) {
+                    throw new Error(
+                        `Could not connect to the CoastalEye API${API_BASE_URL ? ` at ${API_BASE_URL}` : ""}. Check that the backend is running and accessible through the development proxy.`,
+                    );
                 }
-            );
+                throw requestError;
+            }
 
-            const reportData = await reportResponse.json();
+            const reportData = await reportResponse.json().catch(() => null);
 
             if (!reportResponse.ok) {
                 throw new Error(getErrorMessage(reportData));
@@ -306,18 +351,28 @@ export default function ReportHazard({
                 // Backend expects the multipart field name to be "file"
                 formData.append("file", selectedFile);
 
-                const mediaResponse = await fetch(
-                    `${API_BASE_URL}/api/v1/reports/${reportId}/media`,
-                    {
+                let mediaResponse: Response;
+                try {
+                    mediaResponse = await fetch(
+                        `${API_BASE_URL}/api/v1/reports/${reportId}/media`,
+                        {
                         method: "POST",
                         headers: {
                             Authorization: `Bearer ${token}`,
                         },
                         body: formData,
+                        },
+                    );
+                } catch (requestError) {
+                    if (requestError instanceof TypeError) {
+                        throw new Error(
+                            `Report #${reportData.report_number ?? reportId} was saved, but the media upload could not connect to the API. Please check the backend connection and retry the upload.`,
+                        );
                     }
-                );
+                    throw requestError;
+                }
 
-                const mediaData = await mediaResponse.json();
+                const mediaData = await mediaResponse.json().catch(() => null);
 
                 if (!mediaResponse.ok) {
                     throw new Error(
@@ -339,10 +394,14 @@ export default function ReportHazard({
             );
 
             // Clear form
+            setTitle("");
             setDescription("");
+            setIncidentDateTime("");
             setLocationName("");
             setLatitude(null);
             setLongitude(null);
+            setLocationAccuracy(null);
+            setLocationSource(null);
             setHazardType("COASTAL_FLOOD");
             setSeverity("MEDIUM");
 
@@ -488,6 +547,20 @@ export default function ReportHazard({
                         </div>
                     </div>
 
+                    <div className="report-form-group">
+                        <label htmlFor="hazard-title">Incident title</label>
+                        <input
+                            id="hazard-title"
+                            type="text"
+                            value={title}
+                            onChange={(event) => setTitle(event.target.value)}
+                            placeholder="Example: Severe flooding near Juhu Beach"
+                            maxLength={160}
+                            disabled={submitting}
+                            required
+                        />
+                    </div>
+
                     {/* =============================================
                         DESCRIPTION
                     ============================================== */}
@@ -513,6 +586,21 @@ export default function ReportHazard({
                         </small>
                     </div>
 
+                    <div className="report-form-group">
+                        <label htmlFor="incident-datetime">
+                            Incident date and time
+                            <span className="optional-label"> (Optional)</span>
+                        </label>
+                        <input
+                            id="incident-datetime"
+                            type="datetime-local"
+                            value={incidentDateTime}
+                            max={new Date().toISOString().slice(0, 16)}
+                            onChange={(event) => setIncidentDateTime(event.target.value)}
+                            disabled={submitting}
+                        />
+                    </div>
+
                     {/* =============================================
                         LOCATION
                     ============================================== */}
@@ -530,7 +618,9 @@ export default function ReportHazard({
                                         longitude !== null ? (
                                         <>
                                             <strong>
-                                                GPS location detected
+                                                {locationSource === "GPS"
+                                                    ? "GPS location captured"
+                                                    : "Location coordinates set"}
                                             </strong>
 
                                             <span>
@@ -548,9 +638,7 @@ export default function ReportHazard({
                                             </strong>
 
                                             <span>
-                                                Detect your current GPS
-                                                location to submit the
-                                                report.
+                                                Use GPS or enter latitude and longitude manually below.
                                             </span>
                                         </>
                                     )}
@@ -572,6 +660,52 @@ export default function ReportHazard({
                                         : "Detect Location"}
                             </button>
                         </div>
+                        <small>
+                            GPS is optional. Enter latitude and longitude manually if location permission is unavailable.
+                        </small>
+                        <div className="report-form-row">
+                            <div className="report-form-group">
+                                <label htmlFor="manual-latitude">Latitude</label>
+                                <input
+                                    id="manual-latitude"
+                                    type="number"
+                                    step="any"
+                                    min="-90"
+                                    max="90"
+                                    value={latitude ?? ""}
+                                    onChange={(event) => {
+                                        setLocationSource("MANUAL");
+                                        setLocationAccuracy(null);
+                                        setLatitude(event.target.value === "" ? null : Number(event.target.value));
+                                        setLocationMessage("Manual coordinates entered.");
+                                    }}
+                                    disabled={submitting}
+                                    required
+                                />
+                            </div>
+                            <div className="report-form-group">
+                                <label htmlFor="manual-longitude">Longitude</label>
+                                <input
+                                    id="manual-longitude"
+                                    type="number"
+                                    step="any"
+                                    min="-180"
+                                    max="180"
+                                    value={longitude ?? ""}
+                                    onChange={(event) => {
+                                        setLocationSource("MANUAL");
+                                        setLocationAccuracy(null);
+                                        setLongitude(event.target.value === "" ? null : Number(event.target.value));
+                                        setLocationMessage("Manual coordinates entered.");
+                                    }}
+                                    disabled={submitting}
+                                    required
+                                />
+                            </div>
+                        </div>
+                        {locationMessage && (
+                            <small role="status">{locationMessage}</small>
+                        )}
                     </div>
 
                     {/* =============================================
@@ -613,7 +747,7 @@ export default function ReportHazard({
                         <input
                             ref={fileInputRef}
                             type="file"
-                            accept="image/*,video/*"
+                            accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,image/jpeg,image/png,image/webp,video/mp4,video/webm"
                             onChange={handleFileChange}
                             disabled={submitting}
                             style={{ display: "none" }}
@@ -637,7 +771,7 @@ export default function ReportHazard({
                                 <span className="report-media-subtitle">
                                     Upload visual evidence of the hazard
                                     <br />
-                                    Maximum file size: 20 MB
+                                    JPEG, PNG, WebP, MP4, or WebM. Maximum file size: 10 MB
                                 </span>
                             </button>
                         ) : (

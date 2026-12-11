@@ -37,12 +37,74 @@ export interface MonitoringLocationInput {
     source: "GPS" | "MANUAL";
 }
 
+export type AdminAssignableRole =
+    | "SUPER_ADMIN"
+    | "ADMIN"
+    | "MODERATOR"
+    | "AUTHORITY"
+    | "CITIZEN";
+
+export interface AdminUser {
+    id: number;
+    uuid: string;
+    email: string;
+    full_name: string | null;
+    role: string;
+    is_active: boolean;
+    phone_number: string | null;
+    trust_score: number;
+    coins: number;
+    total_reports: number;
+    verified_reports: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface OperationalAlert {
+    id: number;
+    title: string;
+    description: string;
+    hazard_type: string;
+    severity: string;
+    center_latitude: number;
+    center_longitude: number;
+    radius_km: number;
+    target_region_name: string | null;
+    is_active: boolean;
+    created_at: string;
+    expires_at: string | null;
+}
+
+export interface AdminAuditLog {
+    id: number;
+    actor_user_id: number | null;
+    action: string;
+    target_entity: string;
+    entity_id: string;
+    previous_state_json: string | null;
+    new_state_json: string | null;
+    created_at: string;
+}
+
+export interface AdminConfiguration {
+    project_name: string;
+    access_token_expire_minutes: number;
+    coastal_alert_radius_km: number;
+}
+
+export interface SystemHealth {
+    status: string;
+    app: string;
+    version: string;
+}
+
 const ACCESS_TOKEN_KEY = "coastaleye_access_token";
 const REFRESH_TOKEN_KEY = "coastaleye_refresh_token";
 const STORED_USER_KEY = "coastaleye_user";
 
 export const API_BASE_URL = (
-    import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
+    import.meta.env.VITE_API_BASE_URL ??
+    (import.meta.env.DEV ? "" : "http://localhost:8000")
 ).replace(/\/+$/, "");
 
 const API_V1_URL = `${API_BASE_URL}/api/v1`;
@@ -112,7 +174,7 @@ async function request<T>(
     } catch (error) {
         if (error instanceof TypeError) {
             throw new Error(
-                `Could not connect to the CoastalEye API at ${API_BASE_URL}. Check that the backend is running and VITE_API_BASE_URL is correct.`,
+                `Could not connect to the CoastalEye API${API_BASE_URL ? ` at ${API_BASE_URL}` : ""}. Check that the backend is running and the API URL or development proxy is correct.`,
             );
         }
         throw error;
@@ -143,6 +205,10 @@ async function request<T>(
         throw new Error(
             getErrorMessage(data, `Request failed (${response.status}).`),
         );
+    }
+
+    if (response.status === 204) {
+        return null as T;
     }
 
     if (data === null) {
@@ -355,4 +421,319 @@ export function saveMonitoringLocation(
 
 export function getMyReports<T>(): Promise<T[]> {
     return request<T[]>("/reports/my?skip=0&limit=100");
+}
+
+export function getMyReport<T>(reportId: number): Promise<T> {
+    return request<T>(`/reports/${reportId}`);
+}
+
+export interface ReportHistoryEvent {
+    id: number;
+    action: string;
+    status: string | null;
+    previous_status: string | null;
+    created_at: string;
+}
+
+export interface ReportMediaEvidence {
+    id: number;
+    media_url: string;
+    media_type: string;
+    mime_type: string;
+    file_size: number;
+    original_filename: string;
+    is_duplicate: boolean;
+    created_at: string;
+}
+
+export interface ReportDuplicateMatch {
+    matched_report_id: number;
+    distance_km: number;
+    time_difference_minutes: number;
+    description_similarity: number;
+    image_similarity: number;
+    image_hash_distance: number | null;
+    similarity: number;
+    match_methods: string[];
+}
+
+export interface ReportVerificationEvidence {
+    pipeline_version?: string;
+    processing_status?: string;
+    score_label?: string;
+    image_analysis?: Array<{
+        media_id?: number;
+        status?: string;
+        predicted_class?: string | null;
+        confidence?: number | null;
+        explanation?: string;
+    }>;
+    duplicate_analysis?: {
+        status?: string;
+        matches?: ReportDuplicateMatch[];
+        automatic_rejection?: boolean;
+    };
+    text_analysis?: {
+        status?: string;
+        detected_hazard?: string | null;
+        extracted_hazard_terms?: string[];
+        severity_indicators?: Array<{ level: string; terms: string[] }>;
+        location_reference?: {
+            name: string;
+            latitude: number;
+            longitude: number;
+        } | null;
+        time_references?: string[];
+        possible_contradiction?: boolean;
+        relevance_score?: number | null;
+        explanation?: string;
+    };
+    geographic_validation?: {
+        status?: string;
+        location_distance_km?: number | null;
+        coastal_geofence?: string;
+        explanation?: string;
+    };
+    temporal_validation?: {
+        status?: string;
+        age_days?: number | null;
+        explanation?: string;
+    };
+    aggregation?: {
+        assessment_score?: number | null;
+        assessment_category?: string;
+        recommendation?: string;
+        supporting_reasons?: string[];
+        confidence_reducing_reasons?: string[];
+    };
+}
+
+export interface ModerationReport {
+    id: number;
+    report_number: string;
+    user_id: number;
+    title: string;
+    hazard_type: string;
+    severity: string;
+    description: string;
+    latitude: number;
+    longitude: number;
+    location_name: string | null;
+    incident_datetime: string | null;
+    status: string;
+    ai_confidence_score: number;
+    crowd_confidence_score: number;
+    weather_validated: boolean;
+    coins_rewarded: number;
+    moderator_notes: string | null;
+    created_at: string;
+    updated_at: string;
+    media: ReportMediaEvidence[];
+    verification_processing_status: string | null;
+    verification_result: ReportVerificationEvidence | null;
+}
+
+export interface ReportVerificationRun {
+    id: number;
+    report_id: number;
+    requested_by_user_id: number | null;
+    attempt: number;
+    status: string;
+    model_name: string;
+    model_version: string;
+    result: ReportVerificationEvidence | null;
+    error_message: string | null;
+    created_at: string;
+    completed_at: string | null;
+}
+
+export function getReportHistory(
+    reportId: number,
+): Promise<ReportHistoryEvent[]> {
+    return request<ReportHistoryEvent[]>(`/reports/${reportId}/history`);
+}
+
+export function getReportReviewQueue(
+    skip = 0,
+    limit = 50,
+): Promise<ModerationReport[]> {
+    return request<ModerationReport[]>(
+        `/reports/review-queue?skip=${encodeURIComponent(skip)}&limit=${encodeURIComponent(limit)}`,
+    );
+}
+
+export function getReportVerificationHistory(
+    reportId: number,
+): Promise<ReportVerificationRun[]> {
+    return request<ReportVerificationRun[]>(
+        `/reports/${reportId}/verification`,
+    );
+}
+
+export function retryReportVerification(
+    reportId: number,
+): Promise<ModerationReport> {
+    return request<ModerationReport>(
+        `/reports/${reportId}/verification/retry`,
+        { method: "POST" },
+    );
+}
+
+export function decideReport(
+    reportId: number,
+    status: "VERIFIED" | "REJECTED" | "NEEDS_HUMAN_REVIEW",
+    moderatorNotes: string,
+): Promise<ModerationReport> {
+    return request<ModerationReport>(`/reports/${reportId}/verify`, {
+        method: "PUT",
+        body: JSON.stringify({
+            status,
+            moderator_notes: moderatorNotes || null,
+        }),
+    });
+}
+
+export function cancelMyReport<T>(reportId: number): Promise<T> {
+    return request<T>(`/reports/${reportId}/cancel`, {
+        method: "POST",
+    });
+}
+
+export function deleteReportMedia(
+    reportId: number,
+    mediaId: number,
+): Promise<null> {
+    return request<null>(`/reports/${reportId}/media/${mediaId}`, {
+        method: "DELETE",
+    });
+}
+
+export function getAdminUsers(
+    skip = 0,
+    limit = 100,
+): Promise<AdminUser[]> {
+    return request<AdminUser[]>(
+        `/users/?skip=${encodeURIComponent(skip)}&limit=${encodeURIComponent(limit)}`,
+    );
+}
+
+export function getOperationalAlerts(): Promise<OperationalAlert[]> {
+    return request<OperationalAlert[]>("/alerts/management");
+}
+
+export function updateAdminUserRole(
+    userId: number,
+    role: AdminAssignableRole,
+): Promise<AdminUser> {
+    return request<AdminUser>(`/users/${userId}/role`, {
+        method: "PUT",
+        body: JSON.stringify({ role }),
+    });
+}
+
+export function updateAdminUserStatus(
+    userId: number,
+    isActive: boolean,
+): Promise<AdminUser> {
+    return request<AdminUser>(`/users/${userId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: isActive }),
+    });
+}
+
+export function getAdminAuditLogs(
+    skip = 0,
+    limit = 50,
+): Promise<AdminAuditLog[]> {
+    return request<AdminAuditLog[]>(
+        `/admin/audit-logs?skip=${encodeURIComponent(skip)}&limit=${encodeURIComponent(limit)}`,
+    );
+}
+
+export function getAdminConfiguration(): Promise<AdminConfiguration> {
+    return request<AdminConfiguration>("/admin/configuration");
+}
+
+export interface HazardPrediction {
+    hazard_type: string;
+    probability: number;
+    risk_level: "LOW" | "MODERATE" | "HIGH" | "EXTREME";
+    model_name: string;
+    model_version: string;
+    explanation: Record<string, unknown> | null;
+}
+
+export interface MultiHazardPrediction {
+    latitude: number;
+    longitude: number;
+    location_name: string | null;
+    cyclone_prediction: HazardPrediction;
+    flood_prediction: HazardPrediction;
+    wave_prediction: HazardPrediction;
+    composite_risk_score: number;
+    overall_risk_level: "LOW" | "MODERATE" | "HIGH" | "EXTREME";
+    timestamp: string;
+    probability_note: string;
+    data_quality: {
+        data_source: string;
+        live_refresh_status: string;
+        weather_observation_timestamp: string | null;
+        ocean_observation_timestamp: string | null;
+        weather_observation_age_minutes: number | null;
+        ocean_observation_age_minutes: number | null;
+        checkpoint_name: string | null;
+        checkpoint_distance_km: number | null;
+        used_fallback_inputs: string[];
+        limitations: string[];
+    };
+}
+
+export function getMultiHazardPrediction(
+    latitude: number,
+    longitude: number,
+    locationName?: string,
+    refreshWeather = false,
+): Promise<MultiHazardPrediction> {
+    const query = new URLSearchParams({
+        latitude: String(latitude),
+        longitude: String(longitude),
+        refresh_weather: String(refreshWeather),
+    });
+    if (locationName) {
+        query.set("location_name", locationName);
+    }
+    return request<MultiHazardPrediction>(
+        `/predictions/multi-hazard?${query.toString()}`,
+    );
+}
+
+export async function getSystemHealth(): Promise<SystemHealth> {
+    let response: Response;
+    try {
+        response = await fetch(`${API_BASE_URL}/health`, {
+            headers: { Accept: "application/json" },
+        });
+    } catch (error) {
+        if (error instanceof TypeError) {
+            throw new Error("Could not connect to the CoastalEye API.");
+        }
+        throw error;
+    }
+
+    if (!response.ok) {
+        throw new Error(`System health check failed (${response.status}).`);
+    }
+
+    const data: unknown = await response.json();
+    if (
+        !data ||
+        typeof data !== "object" ||
+        typeof (data as SystemHealth).status !== "string" ||
+        typeof (data as SystemHealth).app !== "string" ||
+        typeof (data as SystemHealth).version !== "string"
+    ) {
+        throw new Error("The API returned an invalid health response.");
+    }
+
+    return data as SystemHealth;
 }

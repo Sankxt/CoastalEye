@@ -47,6 +47,7 @@ async def test_uuid_and_coin_rewards_flow(client: AsyncClient, async_session):
 
     # 4. Submit a hazard report
     report_payload = {
+        "title": "Severe high waves at Mumbai Port",
         "hazard_type": "HIGH_WAVE",
         "severity": "HIGH",
         "description": "Severe 4-meter waves overtopping sea wall at port harbor.",

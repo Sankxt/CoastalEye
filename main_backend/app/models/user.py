@@ -2,11 +2,12 @@
 import uuid
 from typing import Optional
 from datetime import datetime
+from sqlalchemy import DateTime
 
 from sqlmodel import SQLModel, Field
 
 from app.models.role import UserRole
-from app.utils.time import utc_now
+from app.utils.time import utc_now_naive
 
 
 class UserBase(SQLModel):
@@ -51,6 +52,11 @@ class User(UserBase, table=True):
 
     hashed_password: str
 
-    created_at: datetime = Field(default_factory=utc_now)
-
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: datetime = Field(
+        default_factory=utc_now_naive,
+        sa_type=DateTime(timezone=False),
+    )
+    updated_at: datetime = Field(
+        default_factory=utc_now_naive,
+        sa_type=DateTime(timezone=False),
+    )

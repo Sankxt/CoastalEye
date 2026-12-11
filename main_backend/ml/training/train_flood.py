@@ -16,10 +16,15 @@ def train_flood_model(data_path: str = None, save_dir: str = None):
         save_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models", "flood"))
     os.makedirs(save_dir, exist_ok=True)
 
-    if data_path and os.path.exists(data_path):
+    if data_path:
+        if not os.path.exists(data_path):
+            raise FileNotFoundError(f"Flood training dataset not found: {data_path}")
         df = pd.read_csv(data_path)
     else:
-        print("Generating synthetic flood dataset for training...")
+        print(
+            "Generating synthetic flood dataset for training; reported test "
+            "metrics are not real-world forecast validation."
+        )
         df = generate_flood_dataset(num_samples=3000)
 
     X = df[FEATURE_NAMES]

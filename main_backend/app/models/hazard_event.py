@@ -1,12 +1,13 @@
 
-from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import CheckConstraint
+from datetime import datetime
+from sqlalchemy import DateTime
 from sqlmodel import SQLModel, Field
 
 from app.models.role import HazardType, SeverityLevel
-from app.utils.time import utc_now
+from app.utils.time import utc_now_naive
 
 
 class HazardEvent(SQLModel, table=True):
@@ -70,13 +71,18 @@ class HazardEvent(SQLModel, table=True):
     )
 
     # Time information
-    start_time: Optional[datetime] = Field(default=None)
+    start_time: Optional[datetime] = Field(
+        default=None,
+        sa_type=DateTime(timezone=False),
+    )
 
     last_updated: datetime = Field(
-        default_factory=utc_now,
+        default_factory=utc_now_naive,
+        sa_type=DateTime(timezone=False),
     )
 
     created_at: datetime = Field(
-        default_factory=utc_now,
+        default_factory=utc_now_naive,
         index=True,
+        sa_type=DateTime(timezone=False),
     )

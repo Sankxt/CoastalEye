@@ -13,7 +13,30 @@ class AuditRepository:
         await self.session.refresh(log_entry)
         return log_entry
 
-    async def get_logs(self, limit: int = 100) -> List[AuditLog]:
-        statement = select(AuditLog).order_by(desc(AuditLog.created_at)).limit(limit)
+    async def get_logs(
+        self,
+        limit: int = 100,
+        skip: int = 0,
+    ) -> List[AuditLog]:
+        statement = (
+            select(AuditLog)
+            .order_by(desc(AuditLog.created_at), desc(AuditLog.id))
+            .offset(skip)
+            .limit(limit)
+        )
+        result = await self.session.execute(statement)
+        return list(result.scalars().all())
+
+    async def get_entity_logs(
+        self,
+        target_entity: str,
+        entity_id: str,
+    ) -> List[AuditLog]:
+        statement = (
+            select(AuditLog)
+            .where(AuditLog.target_entity == target_entity)
+            .where(AuditLog.entity_id == entity_id)
+            .order_by(desc(AuditLog.created_at))
+        )
         result = await self.session.execute(statement)
         return list(result.scalars().all())

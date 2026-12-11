@@ -31,3 +31,24 @@ def test_report_verifier_ai():
     assert res2["confidence_score"] < 0.40
     assert res2["weather_penalty"] is True
     assert res2["is_duplicate_media"] is True
+
+
+def test_unverified_reporter_reputation_does_not_increase_ai_confidence():
+    verifier = ReportVerifierAI()
+    common_inputs = {
+        "hazard_type": HazardType.COASTAL_FLOOD,
+        "user_trust_score": 85.0,
+        "weather_data": None,
+        "corroborating_reports_count": 0,
+    }
+
+    verified = verifier.compute_verification_score(
+        **common_inputs,
+        is_reporter_verified=True,
+    )
+    unverified = verifier.compute_verification_score(
+        **common_inputs,
+        is_reporter_verified=False,
+    )
+
+    assert unverified["confidence_score"] < verified["confidence_score"]

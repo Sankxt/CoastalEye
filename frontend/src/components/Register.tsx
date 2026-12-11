@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { register } from "../services/api";
+import { validateEmailDomain } from "../utils/emailValidation";
 
 interface RegisterProps {
     onRegister: (user: {
@@ -25,6 +26,10 @@ export default function Register({
     function validate() {
         if (fullName.trim().length < 2) {
             return "Enter your full name.";
+        }
+        const emailValidationError = validateEmailDomain(email);
+        if (emailValidationError) {
+            return emailValidationError;
         }
         if (password.length < 8) {
             return "Password must be at least 8 characters.";

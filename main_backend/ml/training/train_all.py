@@ -15,7 +15,10 @@ def train_all():
     print("==========================================================")
     
     # 1. Generate datasets
-    print("\n[Step 1/4] Generating Meteorological Datasets...")
+    print(
+        "\n[Step 1/4] Generating synthetic meteorological datasets. "
+        "Training metrics are pipeline checks, not real-world validation..."
+    )
     datasets_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "datasets"))
     generate_all_datasets(datasets_dir)
 

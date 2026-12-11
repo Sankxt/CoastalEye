@@ -1,0 +1,360 @@
+.report-review-page {
+    min-height: 100vh;
+    color: #172033;
+    background: #f3f6fa;
+}
+
+.report-review-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 22px 30px;
+    border-bottom: 1px solid #dfe7ed;
+    background: #fff;
+}
+
+.report-review-header h1,
+.report-review-report-heading h2 {
+    margin: 0;
+    color: #182337;
+}
+
+.report-review-header > div:first-child > p:last-child,
+.report-review-report-heading > div > p:last-child {
+    margin: 6px 0 0;
+    color: #718096;
+    font-size: 13px;
+}
+
+.report-review-eyebrow {
+    margin: 0 0 6px;
+    color: #328899;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+}
+
+.report-review-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.report-review-header-actions button,
+.report-review-action-buttons button {
+    min-height: 38px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #334155;
+    background: #fff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.report-review-header-actions button:hover,
+.report-review-action-buttons button:hover:not(:disabled) {
+    border-color: #318899;
+    color: #176f7b;
+}
+
+.report-review-message {
+    margin: 16px 30px 0;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13px;
+}
+
+.report-review-message.error {
+    color: #9c2c2c;
+    background: #fff0ef;
+}
+
+.report-review-message.success {
+    color: #176f52;
+    background: #e8f8ef;
+}
+
+.report-review-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+    gap: 20px;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 22px 30px 40px;
+}
+
+.report-review-queue,
+.report-review-detail {
+    min-width: 0;
+}
+
+.report-review-queue {
+    align-self: start;
+    overflow: hidden;
+    border: 1px solid #e0e7ed;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.report-review-queue-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    border-bottom: 1px solid #e8edf1;
+}
+
+.report-review-queue-heading h2 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.report-review-queue-heading span {
+    border-radius: 20px;
+    padding: 3px 9px;
+    color: #176f7b;
+    background: #e8f5f6;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.report-review-queue-item {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    padding: 14px 16px;
+    border: 0;
+    border-bottom: 1px solid #edf1f4;
+    color: #4a5a68;
+    background: #fff;
+    text-align: left;
+}
+
+.report-review-queue-item:hover,
+.report-review-queue-item.selected {
+    background: #f0f8f9;
+}
+
+.report-review-queue-item.selected {
+    box-shadow: inset 3px 0 #318899;
+}
+
+.report-review-queue-item strong {
+    color: #263746;
+    font-size: 13px;
+}
+
+.report-review-queue-item span,
+.report-review-queue-item small {
+    font-size: 11px;
+}
+
+.report-review-queue-item small {
+    color: #8795a1;
+}
+
+.report-review-empty {
+    padding: 24px 16px;
+    color: #758595;
+    font-size: 13px;
+    text-align: center;
+}
+
+.report-review-detail {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+}
+
+.detail-empty {
+    border: 1px solid #e0e7ed;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.report-review-report-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 18px 20px;
+    border: 1px solid #e0e7ed;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.report-review-report-heading h2 {
+    font-size: 21px;
+}
+
+.report-review-status {
+    flex: 0 0 auto;
+    border-radius: 20px;
+    padding: 7px 10px;
+    color: #8a5708;
+    background: #fff5dc;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.report-review-card {
+    padding: 18px 20px;
+    border: 1px solid #e0e7ed;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.report-review-card h3 {
+    margin: 0 0 12px;
+    color: #243746;
+    font-size: 15px;
+}
+
+.report-review-card p,
+.report-review-card li {
+    color: #536574;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.report-review-card p {
+    margin: 7px 0;
+}
+
+.report-review-score {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.report-review-score strong {
+    color: #176f7b;
+    font-size: 24px;
+}
+
+.report-review-score span {
+    color: #596c7a;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.report-review-disclaimer {
+    color: #7b8995 !important;
+    font-size: 11px !important;
+}
+
+.report-review-media-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.report-review-media {
+    display: grid;
+    gap: 6px;
+    width: min(230px, 100%);
+    color: #6b7b87;
+    font-size: 11px;
+}
+
+.report-review-media img,
+.report-review-media video {
+    width: 100%;
+    max-height: 190px;
+    border-radius: 8px;
+    background: #e7edf1;
+    object-fit: cover;
+}
+
+.report-review-warning {
+    color: #a34028 !important;
+    font-weight: 800;
+}
+
+.report-review-history {
+    display: grid;
+    gap: 10px;
+    padding-left: 20px;
+}
+
+.report-review-history li {
+    display: grid;
+    gap: 3px;
+}
+
+.report-review-history small,
+.report-review-history span {
+    color: #7a8995;
+    font-size: 10px;
+}
+
+.report-review-actions label {
+    display: block;
+    margin-bottom: 6px;
+    color: #536574;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.report-review-actions textarea {
+    width: 100%;
+    min-height: 84px;
+    resize: vertical;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px;
+    outline: none;
+}
+
+.report-review-actions textarea:focus {
+    border-color: #318899;
+    box-shadow: 0 0 0 3px rgba(49, 136, 153, 0.13);
+}
+
+.report-review-action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.report-review-action-buttons button:first-child {
+    border-color: #1c7d57;
+    color: #fff;
+    background: #1c7d57;
+}
+
+.report-review-action-buttons button:nth-child(2) {
+    border-color: #a84242;
+    color: #fff;
+    background: #a84242;
+}
+
+.report-review-action-buttons button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+@media (max-width: 850px) {
+    .report-review-layout {
+        grid-template-columns: 1fr;
+        padding: 16px;
+    }
+
+    .report-review-queue {
+        max-height: 320px;
+        overflow-y: auto;
+    }
+
+    .report-review-header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 18px 16px;
+    }
+
+    .report-review-message {
+        margin: 12px 16px 0;
+    }
+}

@@ -5,7 +5,12 @@ from app.core.config import get_settings
 from app.core.database import get_session
 from app.repositories.monitoring_location_repository import MonitoringLocationRepository
 from app.services.user_service import UserService
-from app.schemas.user import UserRead, UserUpdate, UserRoleUpdate
+from app.schemas.user import (
+    UserRead,
+    UserUpdate,
+    UserRoleUpdate,
+    UserStatusUpdate,
+)
 from app.schemas.monitoring_location import (
     MonitoringLocationUpdate,
     MonitoringSettingsRead,
@@ -140,8 +145,29 @@ async def list_all_users(
 async def update_user_role(
     user_id: int,
     role_update: UserRoleUpdate,
-    session: AsyncSession = Depends(get_session)
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
 ):
-    """Update role for a specific user (Admin Only)."""
+    """Update a user's role under the administrator role-assignment policy."""
     service = UserService(session)
-    return await service.update_user_role(user_id, role_update)
+    return await service.update_user_role(user_id, role_update, current_user)
+
+
+@router.patch(
+    "/{user_id}/status",
+    response_model=UserRead,
+    dependencies=[Depends(require_roles([UserRole.SUPER_ADMIN]))],
+)
+async def update_user_status(
+    user_id: int,
+    status_update: UserStatusUpdate,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """Activate or deactivate a user account (Super Admin only)."""
+    service = UserService(session)
+    return await service.update_user_status(
+        user_id,
+        status_update,
+        current_user,
+    )

@@ -1,4 +1,5 @@
 import pytest
+from ml.training.train_cyclone import train_cyclone_model
 from app.ai.cyclone.predict import CyclonePredictor
 from app.ai.flood.predict import CoastalFloodPredictor
 from app.ai.high_waves.predict import HighWavePredictor
@@ -49,3 +50,11 @@ def test_wave_predictor_ml():
         "swell_height": 4.0
     })
     assert result_rough.risk_level in [RiskLevel.HIGH, RiskLevel.EXTREME]
+
+
+def test_training_rejects_a_missing_explicit_dataset(tmp_path):
+    with pytest.raises(FileNotFoundError, match="training dataset not found"):
+        train_cyclone_model(
+            data_path=str(tmp_path / "missing.csv"),
+            save_dir=str(tmp_path / "models"),
+        )

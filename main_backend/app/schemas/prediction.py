@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import Optional, Dict, Any
+from pydantic import BaseModel, Field
+from typing import Optional, Dict, Any, List
 from datetime import datetime
 from app.models.role import HazardType, RiskLevel
 
@@ -11,6 +11,18 @@ class PredictionResult(BaseModel):
     model_version: str
     explanation: Optional[Dict[str, Any]] = None
 
+class PredictionDataQuality(BaseModel):
+    data_source: str
+    live_refresh_status: str
+    weather_observation_timestamp: Optional[datetime] = None
+    ocean_observation_timestamp: Optional[datetime] = None
+    weather_observation_age_minutes: Optional[float] = None
+    ocean_observation_age_minutes: Optional[float] = None
+    checkpoint_name: Optional[str] = None
+    checkpoint_distance_km: Optional[float] = None
+    used_fallback_inputs: List[str] = Field(default_factory=list)
+    limitations: List[str] = Field(default_factory=list)
+
 class MultiHazardPredictionResponse(BaseModel):
     latitude: float
     longitude: float
@@ -21,6 +33,10 @@ class MultiHazardPredictionResponse(BaseModel):
     composite_risk_score: float # 0 - 100
     overall_risk_level: RiskLevel
     timestamp: datetime
+    data_quality: PredictionDataQuality
+    probability_note: str = (
+        "Model estimates are not calibrated probabilities or official warnings."
+    )
 
 class RiskZoneRead(BaseModel):
     id: int

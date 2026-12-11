@@ -47,9 +47,8 @@ class WeatherIngestionPipeline:
                     rainfall=data.get("rainfall"),
                     wave_height=data.get("wave_height"),
                     wave_period=data.get("wave_period"),
-                    source="Open-Meteo-Live"
                 )
-                saved = await self.weather_repo.create(record)
+                saved = await self.weather_repo.add_weather_data(record)
                 saved_records.append(saved)
                 logger.info(f"Ingested live telemetry for {pt['name']} ({pt['lat']}, {pt['lon']})")
             except Exception as e:

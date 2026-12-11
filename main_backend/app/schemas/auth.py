@@ -6,6 +6,18 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 from app.models.role import UserRole
 
 
+def _normalize_email_input(value):
+    if not isinstance(value, str):
+        return value
+
+    email = value.strip().lower()
+    if "@" in email:
+        domain = email.rsplit("@", 1)[1]
+        if re.search(r"[0-9]", domain):
+            raise ValueError("Email domain cannot contain numbers.")
+    return email
+
+
 class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=72)
@@ -23,9 +35,7 @@ class SignupRequest(BaseModel):
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, value):
-        if isinstance(value, str):
-            return value.strip().lower()
-        return value
+        return _normalize_email_input(value)
 
     @field_validator("full_name")
     @classmethod
@@ -96,9 +106,7 @@ class LoginRequest(BaseModel):
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, value):
-        if isinstance(value, str):
-            return value.strip().lower()
-        return value
+        return _normalize_email_input(value)
 
 
 class TokenResponse(BaseModel):

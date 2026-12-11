@@ -1,11 +1,11 @@
 
-from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import UniqueConstraint
+from datetime import datetime
+from sqlalchemy import DateTime, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
-from app.utils.time import utc_now
+from app.utils.time import utc_now_naive
 
 
 class EventSource(SQLModel, table=True):
@@ -44,6 +44,7 @@ class EventSource(SQLModel, table=True):
     evidence_note: Optional[str] = Field(default=None)
 
     created_at: datetime = Field(
-        default_factory=utc_now,
+        default_factory=utc_now_naive,
         index=True,
+        sa_type=DateTime(timezone=False),
     )

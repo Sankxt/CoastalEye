@@ -4,6 +4,9 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import Login from "./components/Login";
 import Register from "./components/Register";
 import CitizenDashboard from "./components/CitizenDashboard";
+import AdminDashboard from "./components/AdminDashboard";
+import SuperAdminDashboard from "./components/SuperAdminDashboard";
+import ModeratorReportReview from "./components/ModeratorReportReview";
 
 import {
   API_BASE_URL,
@@ -29,6 +32,19 @@ type ActiveTab =
   | "hazards"
   | "evidence"
   | "verified";
+
+function getDashboardPath(role: string): string {
+  if (role === "CITIZEN") {
+    return "/citizen";
+  }
+  if (role === "SUPER_ADMIN") {
+    return "/admin";
+  }
+  if (role === "ADMIN") {
+    return "/administrator";
+  }
+  return "/moderator";
+}
 
 function getMediaUrl(mediaUrl: string): string {
   if (
@@ -164,10 +180,43 @@ function App() {
    */
 
   useEffect(() => {
-    if (loggedIn && currentUser) {
-      loadEvents();
+    if (
+      !loggedIn ||
+      !currentUser ||
+      (currentUser.role === "SUPER_ADMIN" &&
+        location.pathname !== "/moderator" &&
+        location.pathname !== "/moderator/reports") ||
+      location.pathname === "/moderator/reports"
+    ) {
+      return;
     }
-  }, [loggedIn, currentUser]);
+
+    let isCurrent = true;
+    getHazardEvents(50)
+      .then((data) => {
+        if (isCurrent) {
+          setEvents(data);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (isCurrent) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Unable to load hazard events.",
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [loggedIn, currentUser, location.pathname]);
 
   /*
    * ============================================================
@@ -515,11 +564,7 @@ function App() {
             <Register
               sessionExpired={sessionExpired}
               onRegister={(user) => {
-                navigate(
-                  user.role === "CITIZEN"
-                    ? "/citizen"
-                    : "/moderator",
-                );
+                navigate(getDashboardPath(user.role));
               }}
             />
           }
@@ -530,11 +575,7 @@ function App() {
             <Login
               sessionExpired={sessionExpired}
               onLogin={(user) => {
-                navigate(
-                  user.role === "CITIZEN"
-                    ? "/citizen"
-                    : "/moderator",
-                );
+                navigate(getDashboardPath(user.role));
               }}
             />
           }
@@ -552,8 +593,14 @@ function App() {
    * CITIZEN
    *     → CitizenDashboard
    *
-   * MODERATOR / ADMIN / SUPER_ADMIN
+   * MODERATOR
    *     → Existing Moderator Dashboard
+   *
+   * ADMIN
+   *     → Operational Administration Dashboard
+   *
+   * SUPER_ADMIN
+   *     → Administration Console (with optional moderation workspace)
    *
    * OAuth2/JWT authentication is unchanged.
    */
@@ -564,21 +611,54 @@ function App() {
 
   if (
     location.pathname === "/login" ||
-    location.pathname === "/register"
+    location.pathname === "/register" ||
+    location.pathname === "/"
   ) {
     return (
       <Navigate
-        to={currentUser.role === "CITIZEN" ? "/citizen" : "/moderator"}
+        to={getDashboardPath(currentUser.role)}
         replace
       />
     );
   }
 
   if (
+    currentUser.role === "SUPER_ADMIN" &&
+    location.pathname !== "/admin" &&
+    location.pathname !== "/moderator" &&
+    location.pathname !== "/moderator/reports"
+  ) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (
+    currentUser.role === "ADMIN" &&
+    location.pathname !== "/administrator" &&
+    location.pathname !== "/moderator" &&
+    location.pathname !== "/moderator/reports"
+  ) {
+    return <Navigate to="/administrator" replace />;
+  }
+
+  if (
+    location.pathname === "/administrator" &&
+    currentUser.role !== "ADMIN"
+  ) {
+    return <Navigate to={getDashboardPath(currentUser.role)} replace />;
+  }
+
+  if (
+    currentUser.role !== "SUPER_ADMIN" &&
+    location.pathname === "/admin"
+  ) {
+    return <Navigate to={getDashboardPath(currentUser.role)} replace />;
+  }
+
+  if (
     location.pathname === "/citizen" &&
     currentUser.role !== "CITIZEN"
   ) {
-    return <Navigate to="/moderator" replace />;
+    return <Navigate to={getDashboardPath(currentUser.role)} replace />;
   }
 
   const moderatorRoles = [
@@ -593,7 +673,34 @@ function App() {
     );
 
   if (
-    location.pathname === "/moderator" &&
+    currentUser.role === "SUPER_ADMIN" &&
+    location.pathname === "/admin"
+  ) {
+    return (
+      <SuperAdminDashboard
+        user={currentUser}
+        onLogout={handleLogout}
+        onOpenModeratorDashboard={() => navigate("/moderator")}
+      />
+    );
+  }
+
+  if (
+    currentUser.role === "ADMIN" &&
+    location.pathname === "/administrator"
+  ) {
+    return (
+      <AdminDashboard
+        user={currentUser}
+        onLogout={handleLogout}
+        onOpenModeratorDashboard={() => navigate("/moderator")}
+      />
+    );
+  }
+
+  if (
+    (location.pathname === "/moderator" ||
+      location.pathname === "/moderator/reports") &&
     currentUser.role === "CITIZEN"
   ) {
     return (
@@ -659,6 +766,15 @@ function App() {
         </div>
 
       </div>
+    );
+  }
+
+  if (location.pathname === "/moderator/reports") {
+    return (
+      <ModeratorReportReview
+        onBack={() => navigate("/moderator")}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -753,6 +869,15 @@ function App() {
                 </small>
               )}
 
+          </button>
+
+          <button
+            className="nav-item"
+            onClick={() => navigate("/moderator/reports")}
+          >
+            <span>▣</span>
+            Citizen Reports
+            <small className="nav-count subtle-count">Review</small>
           </button>
 
           <button
@@ -901,6 +1026,23 @@ function App() {
               </span>
 
             </div>
+
+            {currentUser.role === "SUPER_ADMIN" && (
+              <button
+                className="logout-button"
+                onClick={() => navigate("/admin")}
+              >
+                Super Admin Console
+              </button>
+            )}
+            {currentUser.role === "ADMIN" && (
+              <button
+                className="logout-button"
+                onClick={() => navigate("/administrator")}
+              >
+                Admin Operations
+              </button>
+            )}
 
             <button
               className="logout-button"

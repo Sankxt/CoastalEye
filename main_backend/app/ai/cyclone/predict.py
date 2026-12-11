@@ -111,7 +111,7 @@ class CyclonePredictor:
             hazard_type=HazardType.CYCLONE,
             probability=round(prob, 2),
             risk_level=risk_level,
-            model_name=self.model_name + " (Calibrated Heuristics)",
+            model_name=self.model_name + " (Rule-based Heuristic Fallback)",
             model_version=self.model_version,
             explanation={
                 "wind_speed_kmh": wind_speed,

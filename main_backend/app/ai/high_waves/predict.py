@@ -107,7 +107,7 @@ class HighWavePredictor:
             hazard_type=HazardType.HIGH_WAVE,
             probability=round(prob, 2),
             risk_level=risk_level,
-            model_name=self.model_name + " (Calibrated Heuristics)",
+            model_name=self.model_name + " (Rule-based Heuristic Fallback)",
             model_version=self.model_version,
             explanation={
                 "wave_height_m": wave_height,

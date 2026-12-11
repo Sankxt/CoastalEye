@@ -24,6 +24,12 @@ async def test_auth_flow(client: AsyncClient):
     assert "refresh_token" in tokens
     assert tokens["email"] == "testuser@coastaleye.org"
 
+    numeric_domain_login = await client.post("/api/v1/auth/login", json={
+        "email": "testuser@123.com",
+        "password": "Password123!",
+    })
+    assert numeric_domain_login.status_code == 422
+
     # 2. Login
     login_payload = {
         "email": "testuser@coastaleye.org",
@@ -64,6 +70,34 @@ async def test_register_endpoint_and_public_role_restriction(client: AsyncClient
     moderator = dict(payload, email="moderator@coastaleye.org", role="MODERATOR")
     moderator_response = await client.post("/api/v1/auth/register", json=moderator)
     assert moderator_response.status_code == 422
+
+    numeric_domain = dict(payload, email="numeric@123.com")
+    numeric_domain_response = await client.post(
+        "/api/v1/auth/register",
+        json=numeric_domain,
+    )
+    assert numeric_domain_response.status_code == 422
+
+    domain_with_numbers = dict(payload, email="mixed@coastal123.com")
+    numeric_domain_response = await client.post(
+        "/api/v1/auth/register",
+        json=domain_with_numbers,
+    )
+    assert numeric_domain_response.status_code == 422
+
+    alphabetic_domain = dict(payload, email="letters@coastaleye.com")
+    alphabetic_domain_response = await client.post(
+        "/api/v1/auth/register",
+        json=alphabetic_domain,
+    )
+    assert alphabetic_domain_response.status_code == 201
+
+    numbered_email_name = dict(payload, email="person22@gmaill.com")
+    numbered_email_name_response = await client.post(
+        "/api/v1/auth/register",
+        json=numbered_email_name,
+    )
+    assert numbered_email_name_response.status_code == 201
 
     duplicate = await client.post("/api/v1/auth/register", json=payload)
     assert duplicate.status_code == 409
@@ -143,3 +177,95 @@ async def test_jwt_expiry_and_malformed_tokens(client: AsyncClient):
 
     missing = await client.get("/api/v1/users/me")
     assert missing.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_role_assignment_requires_super_admin_for_admin_roles(
+    client: AsyncClient,
+    async_session,
+):
+    admin = User(
+        email="role-admin@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        role=UserRole.ADMIN,
+    )
+    super_admin = User(
+        email="role-super-admin@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        role=UserRole.SUPER_ADMIN,
+    )
+    target = User(
+        email="role-target@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        role=UserRole.CITIZEN,
+    )
+    protected_admin = User(
+        email="protected-admin@coastaleye.org",
+        hashed_password=get_password_hash("Password123!"),
+        role=UserRole.ADMIN,
+    )
+    async_session.add_all([admin, super_admin, target, protected_admin])
+    await async_session.commit()
+    await async_session.refresh(admin)
+    await async_session.refresh(super_admin)
+    await async_session.refresh(target)
+    await async_session.refresh(protected_admin)
+
+    admin_login = await client.post("/api/v1/auth/login", json={
+        "email": admin.email,
+        "password": "Password123!",
+    })
+    super_admin_login = await client.post("/api/v1/auth/login", json={
+        "email": super_admin.email,
+        "password": "Password123!",
+    })
+    admin_headers = {
+        "Authorization": f"Bearer {admin_login.json()['access_token']}"
+    }
+    super_admin_headers = {
+        "Authorization": f"Bearer {super_admin_login.json()['access_token']}"
+    }
+
+    denied_elevation = await client.put(
+        f"/api/v1/users/{target.id}/role",
+        json={"role": "ADMIN"},
+        headers=admin_headers,
+    )
+    assert denied_elevation.status_code == 403
+
+    allowed_operational_role = await client.put(
+        f"/api/v1/users/{target.id}/role",
+        json={"role": "MODERATOR"},
+        headers=admin_headers,
+    )
+    assert allowed_operational_role.status_code == 200
+    assert allowed_operational_role.json()["role"] == "MODERATOR"
+
+    denied_admin_demotion = await client.put(
+        f"/api/v1/users/{protected_admin.id}/role",
+        json={"role": "CITIZEN"},
+        headers=admin_headers,
+    )
+    assert denied_admin_demotion.status_code == 403
+
+    denied_self_change = await client.put(
+        f"/api/v1/users/{admin.id}/role",
+        json={"role": "MODERATOR"},
+        headers=admin_headers,
+    )
+    assert denied_self_change.status_code == 403
+
+    denied_legacy_assignment = await client.put(
+        f"/api/v1/users/{target.id}/role",
+        json={"role": "VOLUNTEER"},
+        headers=super_admin_headers,
+    )
+    assert denied_legacy_assignment.status_code == 422
+
+    super_admin_assignment = await client.put(
+        f"/api/v1/users/{target.id}/role",
+        json={"role": "ADMIN"},
+        headers=super_admin_headers,
+    )
+    assert super_admin_assignment.status_code == 200
+    assert super_admin_assignment.json()["role"] == "ADMIN"

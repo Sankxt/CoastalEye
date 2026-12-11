@@ -137,8 +137,9 @@ class CorrelationService:
     def _database_datetime(
         value: Optional[datetime],
     ) -> Optional[datetime]:
-        """Return a timezone-aware UTC datetime for timezone-aware DB fields."""
-        return CorrelationService._normalize_datetime(value)
+        """Return UTC as a naive datetime for timestamp-without-time-zone columns."""
+        normalized = CorrelationService._normalize_datetime(value)
+        return normalized.replace(tzinfo=None) if normalized is not None else None
 
     # ============================================================
     # CITIZEN REPORT CORRELATION
